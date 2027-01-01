@@ -57,9 +57,13 @@ What is different here: no server, stations that learn while they play, and kara
 CLAP turns a sound or a text into 512 numbers, so that a song and words that describe it end up close together.
 
 - **Made once, on a computer.** It goes through the library in the background, listens to a few short parts of each song, and saves one result per song. It can stop and continue, and later only does new songs.
-- **Usable before it is finished.** It takes songs from all over the library first, and stations play from what is there.
+- **Usable before it is finished.** It takes songs from all over the library first, and stations play from what is there. New results can join a station that is already playing.
+- **What is wanted now goes first.** A song that someone starts from is done at once, when it is not in the index yet. A theme with a genre moves the songs with that genre in Jellyfin to the front.
+- **It keeps up with the library.** When the app opens, and about once an hour while it is open, it asks Jellyfin what is new, changed or gone. New and changed songs are listened to, and songs that are gone leave the index.
+- **It only listens while the app is open,** also in a minimized window or a tab in the background. With everything closed, only an app for desktop could do it (milestone 6).
+- **The service worker does not listen to songs.** It makes the app install and open quickly. Chrome stops it after a short time, and it cannot decode music the usual way. What it may do is look for new songs now and then, so that the app can say "12 new songs to listen to" when it opens. Only Chrome and browsers like it can do that, for installed apps, and they decide when.
 - **Small:** about 15 MB for 30,000 songs, with one byte for each number. Comparing a station with all of them is simple math, without a database for it.
-- **Copied to phones,** which are too slow to make it. First as a file, later maybe directly between the devices.
+- **Copied to phones,** which are too slow to make all of it. First as a file, later maybe directly between the devices. A few new songs at a time may be fine on a phone, which has to be tried.
 
 ### A station
 
