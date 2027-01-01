@@ -1,0 +1,366 @@
+:root {
+  color-scheme: dark;
+  --accent: #9ad4f0;
+  --ground: #0d1216;
+  --cuttle-font-family: "Roboto Flex", Roboto, system-ui, sans-serif;
+  --cuttle-color-surface: var(--ground);
+  --cuttle-color-surface-raised: color-mix(in oklab, var(--accent) 9%, #141a1f);
+  --cuttle-color-primary: var(--accent);
+  --cuttle-color-on-primary: #10161a;
+  --cuttle-color-primary-hover: color-mix(in oklab, var(--accent), white 18%);
+  --cuttle-color-primary-soft: color-mix(in oklab, var(--accent) 26%, #141a1f);
+  --cuttle-color-on-primary-soft: color-mix(in oklab, var(--accent) 45%, white);
+  --cuttle-color-primary-text: var(--accent);
+  --cuttle-color-secondary-soft: color-mix(in oklab, var(--accent) 30%, #141a1f);
+  --cuttle-color-on-secondary-soft: color-mix(in oklab, var(--accent) 45%, white);
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--cuttle-color-on-surface);
+  font: 16px/1.5 var(--cuttle-font-family);
+  overflow-x: clip;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(34px, 9vw, 52px);
+  font-weight: 720;
+  font-stretch: 118%;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h2 {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+h3 {
+  font: inherit;
+}
+#page {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 28px 16px 104px;
+}
+#side {
+  display: none;
+}
+.lead,
+.note {
+  color: var(--cuttle-color-on-surface-muted);
+}
+.note {
+  font-size: 14px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+}
+
+/* Listen */
+.search form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.found {
+  display: block;
+  margin-top: 8px;
+}
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.continue {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  overflow: hidden;
+  border-radius: 24px;
+  background: color-mix(in oklab, var(--accent) 24%, #11171c);
+}
+.continue img {
+  width: 100%;
+  height: 100%;
+  min-height: 190px;
+  object-fit: cover;
+}
+.continue div {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 8px;
+  padding: 20px;
+}
+.continue h2 {
+  font-size: clamp(22px, 5.6vw, 32px);
+  text-wrap: balance;
+}
+.continue p {
+  color: color-mix(in oklab, var(--accent) 60%, white);
+}
+.stations,
+.artists,
+.settings {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr));
+}
+.artists,
+.settings {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+.station img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.station::part(title) {
+  font-size: 16px;
+  line-height: 1.25;
+}
+.artist-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2;
+  object-fit: cover;
+}
+.why {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.why svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.settings cuttle-card p {
+  margin-top: 8px;
+}
+
+/* The bar above the tabs */
+#mini {
+  position: fixed;
+  z-index: 5;
+  inset: auto 8px calc(var(--tabs, 80px) + 8px);
+  overflow: hidden;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--accent) 20%, #151b20);
+  box-shadow: 0 6px 24px #0009;
+}
+#mini cuttle-list-item::part(description) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#mini .buttons {
+  display: flex;
+}
+#mini cuttle-progress {
+  display: block;
+}
+
+/* Now playing */
+#now {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: none;
+  background: linear-gradient(
+    color-mix(in oklab, var(--accent) 34%, #10161a),
+    color-mix(in oklab, var(--accent) 7%, #0d1216) 78%
+  );
+}
+.now-open {
+  overflow: hidden;
+}
+.now-open #now {
+  display: block;
+}
+.now-open #mini,
+.now-open #tabs {
+  display: none;
+}
+.player {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  height: calc(100% - 84px);
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 8px 20px 12px;
+}
+.player header {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  text-align: center;
+}
+.player header small {
+  display: block;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.player header strong {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.art {
+  align-self: center;
+  width: min(100%, 44vh);
+  aspect-ratio: 1;
+  border-radius: 20px;
+  box-shadow: 0 18px 50px #0008;
+}
+.about h2 {
+  font-size: clamp(26px, 7.4vw, 34px);
+  font-weight: 720;
+  font-stretch: 114%;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.about .artist {
+  margin: 4px 0 8px;
+  opacity: 0.8;
+}
+.time div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.controls cuttle-button::part(base) {
+  --cuttle-radius-control: 50%;
+  border-radius: 50%;
+}
+.round::part(base) {
+  width: 54px;
+  height: 54px;
+}
+.round svg {
+  width: 26px;
+  height: 26px;
+}
+.play::part(base) {
+  width: 80px;
+  height: 80px;
+}
+.play svg {
+  width: 36px;
+  height: 36px;
+}
+.panel-queue {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  #app {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr) 380px;
+  }
+  #side {
+    position: sticky;
+    top: 0;
+    display: block;
+    height: 100vh;
+    padding: 24px 12px;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 12px 20px;
+    font-size: 22px;
+    font-weight: 720;
+    font-stretch: 118%;
+  }
+  .logo svg {
+    width: 28px;
+    height: 28px;
+    color: var(--accent);
+  }
+  #page {
+    width: 100%;
+    padding: 40px 32px;
+  }
+  #mini,
+  #tabs,
+  .phone {
+    display: none;
+  }
+  #now {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  .player {
+    flex: none;
+    gap: 14px;
+    width: 100%;
+    height: auto;
+    padding: 20px 24px 8px;
+  }
+  .player header {
+    grid-template-columns: minmax(0, 1fr) 48px;
+    text-align: left;
+  }
+  .art {
+    width: min(100%, 34vh);
+  }
+  .panel-queue {
+    display: block;
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 12px 20px;
+  }
+  .panel-queue h3 {
+    margin: 0 12px 4px;
+    font-weight: 650;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+cuttle-alert cuttle-button {
+  white-space: nowrap;
+}

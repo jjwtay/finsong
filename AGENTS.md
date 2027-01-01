@@ -4,6 +4,8 @@ Finsong plays endless stations from a Jellyfin music library, as a static websit
 
 **Status:** milestone 0, the trial, has started. `trial/` has a page that tests how good the matches are and how long the index takes. It is throwaway code: nothing in it is a decision for the app.
 
+**The look:** `draft/` is a clickable draft with made-up songs (`npm run draft`), and the maintainer likes its layout and colors. The app follows it, but not its code.
+
 **Checks:** `npm test`, `npm run typecheck`, `npm run lint` and `npm run format:check`. After another model is chosen, `node trial/tests/make-check.ts` writes the known result that graphics cards are checked against.
 
 ## Working Rules

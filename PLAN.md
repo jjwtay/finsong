@@ -195,6 +195,7 @@ On January 1, 2027:
 - **ListenBrainz instead of Last.fm.** It needs no key, and the API of Last.fm is [only for non-commercial use](https://www.last.fm/api/tos).
 - **No container, even if it would be easier,** since "just a website" is what lets others use it.
 
+- **The look is that of `draft/`:** Material 3 in dark, with the color of the current cover. It opens on the page with the search box and a button to continue the last station. What comes next is tucked away, and can be changed.
 - **One package, and not a monorepo.** Tauri does not need one. It changes when a part is published by itself, such as removing vocals.
 
 ## Later
