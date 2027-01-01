@@ -57,7 +57,8 @@
       <cuttle-card id="try" hidden>
         <h2 slot="title">3. Try themes and songs</h2>
         <span slot="description"
-          >Say for each song if it fits. Skip themes you have no music for.</span
+          >Say for each song if it fits. Try artists, genres, years and moods. Skip what you have no
+          music for.</span
         >
         <cuttle-toggle-group id="kind" aria-label="Start from" value="theme" required>
           <cuttle-toggle value="theme">A theme</cuttle-toggle>
@@ -69,6 +70,7 @@
         </form>
         <div id="ideas" class="chips"></div>
         <h3 id="wanted"></h3>
+        <p id="understood" class="muted"></p>
         <ol id="matches"></ol>
       </cuttle-card>
 

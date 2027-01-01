@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { faster, index, type Measured, NOTHING, type Steps, TRIED } from "../src/indexer.ts";
 import { authorization, cleanAddress, playAddress, readUpTo, songOf } from "../src/jellyfin.ts";
-import { average, closest, type IndexedSong, SIZE } from "../src/ranking.ts";
+import { average, choose, type IndexedSong, SIZE } from "../src/ranking.ts";
 import { type Judged, result } from "../src/score.ts";
 import { mono, partStarts, RATE, sameSound } from "../src/sound.ts";
 
@@ -74,13 +74,24 @@ describe("finding songs", () => {
     vectors: towards(0, 1, little),
   });
   it("puts the closest first", () => {
-    const found = closest(towards(0), [indexed("b", 0.9), indexed("a", 0.1), indexed("c", 2)]);
+    const found = choose([towards(0)], [indexed("b", 0.9), indexed("a", 0.1), indexed("c", 2)]);
     expect(found.map((one) => one.song.id)).toEqual(["a", "b", "c"]);
   });
   it("has two of an artist at most, and leaves out where it started", () => {
     const songs = [0, 1, 2, 3].map((n) => indexed(`${n}`, n / 10, "same"));
-    const found = closest(towards(0), songs, { without: song("0", "same") });
+    const found = choose([towards(0)], songs, { without: song("0", "same") });
     expect(found.map((one) => one.song.id)).toEqual(["1", "2"]);
+  });
+  it("knows an artist with a band or a guest as the same artist", () => {
+    const names = [
+      "Ada Moss",
+      "Ada Moss & The Ferns",
+      "Ada Moss And The Ferns",
+      "ada moss feat. Bo",
+    ];
+    const songs = names.map((name, n) => indexed(`${n}`, n / 10, name));
+    const found = choose([towards(0)], [...songs, indexed("other", 3, "Adam Moss")]);
+    expect(found.map((one) => one.song.id)).toEqual(["0", "1", "other"]);
   });
   it("gives every part of a song the same weight", () => {
     const parts = new Float32Array([...towards(0).map((n) => n * 9), ...towards(1)]);
@@ -95,6 +106,7 @@ describe("the score", () => {
     id,
     kind,
     label: id,
+    round: 2,
     matches: answers.map((_, n) => ({ song: song(`${n}`), closeness: 0 })),
     fits: Object.fromEntries(answers.flatMap((fits, n) => (fits === null ? [] : [[n, fits]]))),
   });
@@ -107,6 +119,16 @@ describe("the score", () => {
     expect(result(all, "theme")).toEqual({ done: 1, average: 7.5 });
     expect(result(all)).toEqual({ done: 2, average: 6.25 });
     expect(result([])).toEqual({ done: 0, average: undefined });
+  });
+  it("counts each round by itself, and not what was only done to compare", () => {
+    const { round: _, ...first } = judged("a", "theme", [false, false]);
+    const all = [
+      first,
+      judged("b", "theme", [true]),
+      { ...judged("c", "theme", [false]), plain: true },
+    ];
+    expect(result(all)).toEqual({ done: 1, average: 10 });
+    expect(result(all, undefined, 1)).toEqual({ done: 1, average: 0 });
   });
 });
 

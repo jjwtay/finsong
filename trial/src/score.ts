@@ -3,11 +3,20 @@ import type { Match } from "./ranking.ts";
 
 export type Kind = "theme" | "song";
 
+/** The searches are counted again after each change to how songs are found. */
+export const ROUND = 2;
+
 /** One search, and what the listener said about each result. */
 export interface Judged {
   readonly id: string;
   readonly kind: Kind;
   readonly label: string;
+  /** Missing in the first round, which only looked at the sound. */
+  readonly round?: number;
+  /** What was found in the words, for the reader. */
+  readonly understood?: string;
+  /** Done again with only the sound, to compare. It does not count. */
+  readonly plain?: boolean;
   readonly matches: readonly Match[];
   /** By the id of a song. A song that is missing was not judged yet. */
   readonly fits: Readonly<Record<string, boolean>>;
@@ -31,8 +40,12 @@ export function ofTen({ matches, fits }: Judged): number {
 export function result(
   all: readonly Judged[],
   kind?: Kind,
+  round = ROUND,
 ): { readonly done: number; readonly average: number | undefined } {
-  const done = all.filter((one) => isDone(one) && (!kind || one.kind === kind));
+  const done = all.filter(
+    (one) =>
+      isDone(one) && !one.plain && (one.round ?? 1) === round && (!kind || one.kind === kind),
+  );
   const sum = done.reduce((total, one) => total + ofTen(one), 0);
   return { done: done.length, average: done.length ? sum / done.length : undefined };
 }

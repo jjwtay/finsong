@@ -15,10 +15,18 @@ import * as clap from "./clap.ts";
 import { faster, index, type Measured, NOTHING, perSong, TRIED, type Way } from "./indexer.ts";
 import * as jellyfin from "./jellyfin.ts";
 import type { Session, Song } from "./jellyfin.ts";
-import { average, closest, type IndexedSong } from "./ranking.ts";
-import { isDone, type Judged, type Kind, LIMIT, ofTen, result, WANTED } from "./score.ts";
+import { average, type Choice, choose, type IndexedSong } from "./ranking.ts";
+import { isDone, type Judged, type Kind, LIMIT, ofTen, result, ROUND, WANTED } from "./score.ts";
 import { decode, mono, PART_SECONDS, partStarts, sameSound } from "./sound.ts";
 import * as store from "./store.ts";
+import {
+  type Artist,
+  countGenres,
+  genreFit,
+  understand,
+  type Understood,
+  yearFit,
+} from "./understand.ts";
 
 setStyleTheme(material3);
 
@@ -147,6 +155,7 @@ find("#pause").addEventListener("click", () => current && play(current));
 
 // --- The result ---
 
+const latest = (): readonly Judged[] => [...judged.values()].filter(({ round }) => round === ROUND);
 const showResult = (): void => {
   find("#result").hidden = judged.size === 0;
   const line = (kind: Kind, name: string): HTMLElement => {
@@ -159,20 +168,32 @@ const showResult = (): void => {
     mean === undefined
       ? "Judge all songs of a search to see a result."
       : `Together: ${number(mean, 1)} of 10. The plan wants ${LIMIT} or more.`;
+  const before = result([...judged.values()], undefined, 1);
+  const earlier =
+    before.average === undefined
+      ? []
+      : [
+          make(
+            "p",
+            { class: "muted" },
+            `First round, only by sound: ${number(before.average, 1)} of 10 (${before.done} done)`,
+          ),
+        ];
   find("#averages").replaceChildren(
+    ...earlier,
     line("theme", "Themes"),
     line("song", "Songs"),
     make("p", {}, make("strong", {}, verdict)),
   );
   find("#searches").replaceChildren(
-    ...[...judged.values()].map((one) => {
+    ...latest().map((one) => {
       const good = isDone(one) && ofTen(one) >= LIMIT;
       const intent = isDone(one) ? (good ? "success" : "warning") : "neutral";
       const score = isDone(one) ? number(ofTen(one), 1) : "not done";
       const button = make(
         "cuttle-button",
         { size: "small", variant: "soft", intent },
-        `${one.label}: ${score}`,
+        `${one.label}${one.plain ? " (only sound)" : ""}: ${score}`,
       );
       button.addEventListener("click", () => showMatches(one));
       return button;
@@ -182,6 +203,9 @@ const showResult = (): void => {
 find("#save").addEventListener("click", () => {
   const searches = [...judged.values()].map((one) => ({
     from: one.kind,
+    round: one.round ?? 1,
+    plain: one.plain ?? false,
+    understood: one.understood ?? "",
     label: one.label,
     songs: one.matches.map(({ song, closeness }) => ({
       song: `${song.artist} – ${song.name}`,
@@ -202,6 +226,13 @@ find("#save").addEventListener("click", () => {
 const showMatches = (search: Judged): void => {
   find("#wanted").textContent =
     search.kind === "theme" ? `“${search.label}”` : `Like ${search.label}`;
+  const note = find("#understood");
+  note.replaceChildren(search.understood ?? "");
+  if (search.understood && !search.plain) {
+    const plain = make("cuttle-button", { size: "small", variant: "text" }, "Only use the sound");
+    plain.addEventListener("click", () => void searchTheme(search.label, true));
+    note.append(" ", plain);
+  }
   find("#matches").replaceChildren(
     ...search.matches.map(({ song }) => {
       const listen = make("cuttle-button", { size: "small", "data-play": song.id }, "Play");
@@ -234,39 +265,160 @@ const showMatches = (search: Judged): void => {
   );
   showPlaying();
 };
-const search = async (
-  kind: Kind,
-  label: string,
-  wanted: Float32Array,
-  without?: Song,
-): Promise<void> => {
-  const id = `${kind}:${without?.id ?? label.toLowerCase()}`;
+
+interface Found {
+  readonly kind: Kind;
+  readonly label: string;
+  readonly points: readonly Float32Array[];
+  readonly choice?: Choice;
+  readonly understood?: string;
+  readonly plain?: boolean;
+}
+const search = async ({
+  kind: from,
+  label,
+  points,
+  choice,
+  understood,
+  plain,
+}: Found): Promise<void> => {
+  const key = `${from}:${choice?.without?.id ?? label.toLowerCase()}`;
+  const id = `${ROUND}:${key}${plain ? ":sound" : ""}`;
   // What was judged stays as it is, also when there are more songs now.
-  const matches = closest(wanted, [...indexed.values()], without ? { without } : {});
-  const found: Judged = judged.get(id) ?? { id, kind, label, matches, fits: {} };
+  let found = judged.get(id);
+  if (!found) {
+    const matches = choose(points, [...indexed.values()], choice);
+    // The same song for the same words does not have to be judged twice.
+    const said = Object.assign(
+      {},
+      ...[key, `${ROUND}:${key}`, `${ROUND}:${key}:sound`].map((one) => judged.get(one)?.fits),
+    );
+    const fits = Object.fromEntries(
+      matches.flatMap(({ song }) => (song.id in said ? [[song.id, said[song.id]]] : [])),
+    );
+    found = {
+      id,
+      kind: from,
+      label,
+      round: ROUND,
+      matches,
+      fits,
+      ...(understood && { understood }),
+      ...(plain && { plain }),
+    };
+  }
   judged.set(id, found);
   await store.put("judged", id, found);
   showMatches(found);
   showResult();
+  showIdeas();
 };
 const field = find("#search cuttle-text-field");
 const findButton = find("#search cuttle-button");
 const kind = (): Kind => (find("#kind").value === "song" ? "song" : "theme");
 
-const searchTheme = (theme: string): Promise<void> =>
+let artists: Promise<readonly Artist[]> | undefined;
+const artistsOf = (login: Session): Promise<readonly Artist[]> =>
+  (artists ??= jellyfin.allArtists(login).catch((error: unknown) => {
+    artists = undefined;
+    throw error;
+  }));
+
+/** How many songs of an artist say how the artist sounds. */
+const ARTIST_SONGS = 6;
+/** Has the model listen to some songs of an artist now, where it did not before. */
+const hear = async (login: Session, { id, name }: Artist): Promise<readonly IndexedSong[]> => {
+  const songs = await jellyfin.songsOfArtist(login, id, ARTIST_SONGS);
+  const heard: IndexedSong[] = [];
+  for (const [n, song] of songs.entries()) {
+    findButton.textContent = `${name}: ${n + 1} of ${songs.length}`;
+    let one = indexed.get(song.id);
+    try {
+      if (!one) {
+        const sound = await soundOf(login, song, "whole", new AbortController().signal);
+        one = { song, vectors: await clap.ofSound(sound) };
+        indexed.set(song.id, one);
+        await store.put("songs", song.id, one);
+      }
+      heard.push(one);
+    } catch (error) {
+      console.warn(`Not read: ${song.name}.`, error);
+    }
+  }
+  return heard;
+};
+
+/** How much names of genres and years weigh. What the sound says is mostly between -3 and 3. */
+const GENRE = 3;
+const YEARS = 4;
+/** The genres of an artist only help a little, since the sound says more. */
+const ARTIST_GENRE = 1;
+
+const byNames = async (
+  theme: string,
+  login: Session,
+  { artist, genres, years }: Understood,
+): Promise<Found> => {
+  const counted = countGenres([...indexed.values()].map(({ song }) => song));
+  if (artist) {
+    const heard = await hear(login, artist);
+    if (heard.length) {
+      const own = countGenres(heard.map(({ song }) => song)).counts;
+      const usual = [...own].filter(([, songs]) => songs * 2 >= heard.length).map(([word]) => word);
+      return {
+        kind: "theme",
+        label: theme,
+        points: heard.map(({ vectors }) => average(vectors)),
+        choice: { extra: (song) => ARTIST_GENRE * genreFit(song, usual, counted) },
+        understood: `Understood as the artist ${artist.name}, from ${heard.length} songs.`,
+      };
+    }
+  }
+  const parts = [
+    ...(genres.length ? [`genre ${genres.join(" ")}`] : []),
+    ...(years ? [`years ${years.from} to ${years.to}`] : []),
+  ];
+  return {
+    kind: "theme",
+    label: theme,
+    points: [await clap.ofText(theme)],
+    choice: {
+      extra: (song) =>
+        GENRE * genreFit(song, genres, counted) + (years ? YEARS * yearFit(song, years) : 0),
+    },
+    ...(parts.length && { understood: `Understood as ${parts.join(" and ")}, next to the sound.` }),
+  };
+};
+const searchTheme = (theme: string, plain = false): Promise<void> =>
   attempt(async () => {
+    if (!session) return;
     field.value = theme;
     findButton.disabled = true;
     findButton.textContent = "Searching…";
     try {
-      await search("theme", theme, await clap.ofText(theme));
+      if (plain) {
+        const points = [await clap.ofText(theme)];
+        const understood = "Only by the sound of the words. This one does not count.";
+        await search({ kind: "theme", label: theme, points, understood, plain });
+        return;
+      }
+      const counted = countGenres([...indexed.values()].map(({ song }) => song));
+      const named = understand(theme, await artistsOf(session), counted);
+      await search(await byNames(theme, session, named));
     } finally {
       findButton.disabled = false;
       findButton.textContent = "Find";
     }
   });
 const searchSong = ({ song, vectors }: IndexedSong): Promise<void> =>
-  attempt(() => search("song", `${song.name} – ${song.artist}`, average(vectors), song));
+  attempt(() =>
+    search({
+      kind: "song",
+      label: `${song.name} – ${song.artist}`,
+      points: [average(vectors)],
+      choice: { without: song },
+    }),
+  );
 
 const chip = (text: string, pressed: () => void): HTMLElement => {
   const button = make("cuttle-button", { size: "small", variant: "outline" }, text);
@@ -275,7 +427,16 @@ const chip = (text: string, pressed: () => void): HTMLElement => {
 };
 const showIdeas = (songs?: readonly IndexedSong[]): void => {
   if (kind() === "theme") {
+    // First what was tried in the round before, to compare.
+    const again = [...judged.values()]
+      .filter((one) => one.kind === "theme" && !one.round && !judged.has(`${ROUND}:${one.id}`))
+      .map(({ label }) => label);
     find("#ideas").replaceChildren(
+      ...again.map((label) => {
+        const button = chip(`Again: ${label}`, () => void searchTheme(label));
+        button.setAttribute("intent", "primary");
+        return button;
+      }),
       ...IDEAS.map((idea) => chip(idea, () => void searchTheme(idea))),
     );
     return;
@@ -310,12 +471,14 @@ let running: AbortController | undefined;
 
 const showProgress = (): void => {
   const all = chosen?.songs.length ?? SONGS;
-  const done = indexed.size + failed.size;
+  // Songs of artists that were asked for are not among those that were drawn.
+  const heard = chosen?.songs.filter(({ id }) => indexed.has(id)).length ?? 0;
+  const done = heard + failed.size;
   const bar = find("#progress");
   bar.max = all;
   bar.value = done;
   const errors = failed.size ? `, ${number(failed.size)} could not be read` : "";
-  find("#count").textContent = `${number(indexed.size)} of ${number(all)} songs${errors}`;
+  find("#count").textContent = `${number(heard)} of ${number(all)} songs${errors}`;
   find("#start").textContent = running ? "Stop" : done ? "Go on" : "Start";
   find("#start").disabled = done >= all;
   // Enough to choose from. Before that, a theme cannot have ten good matches.
@@ -457,6 +620,7 @@ find("#signed-in cuttle-button").addEventListener("click", () => {
     running?.abort();
     audio.pause();
     session = undefined;
+    artists = undefined;
     await store.put("state", "session", undefined);
     showSession();
   });

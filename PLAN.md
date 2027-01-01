@@ -68,7 +68,11 @@ CLAP turns a sound or a text into 512 numbers, so that a song and words that des
 ### A station
 
 1. **It starts from a song or a theme.** A song needs no model on the phone, only the index. A theme needs the text half of CLAP, which is downloaded once.
-2. **Words about facts become filters.** CLAP knows how music sounds, such as "calm piano". It does not know years, places or lyrics. Genres and years, such as "90s", are looked up in Jellyfin.
+2. **What words name is looked up, and not guessed from the sound.** CLAP knows how music sounds, such as "calm piano". It does not know names, years or lyrics.
+   - **An artist,** also misspelled: a few songs of the artist are listened to at once, when they are not in the index yet, and the station starts from how they sound.
+   - **A genre:** songs with that genre in Jellyfin are preferred, and a rare word such as "punk" counts for more than "rock".
+   - **Years:** songs from them are preferred. The year of a remaster is often wrong.
+   - The app says what it understood, and the listener can choose the sound alone.
 3. **Each song gets a score:** closer to the start and to what was liked is better, and closer to what was disliked is worse. Songs and artists that just played have to wait.
 4. **The next one is drawn by chance from the best,** so that a station is not the same every day.
 5. **A few songs are queued ahead.** A thumb changes them at once. When good matches run out, the station slowly widens, and then repeats.
@@ -145,6 +149,19 @@ Throwaway code that answers what could stop the project. The limits are proposal
 | Does the hosted page reach Jellyfin and Lidarr? | It logs in, plays a song and reads the artists of Lidarr, on a computer and on Android                        |
 | Are the matches good?                           | With about 1,000 songs of all genres, 20 themes and 10 songs to start from: on average, 7 of the first 10 fit |
 | How long does the index take?                   | At most 3 seconds for each song on a computer, which is about 25 hours for 30,000 songs                       |
+
+**Results so far,** on January 1, 2027, with 1,000 songs of a real library:
+
+| Round                             | Searches | Fit, out of 10                                   |
+| --------------------------------- | -------- | ------------------------------------------------ |
+| 1, only the sound of the words    | 7        | 3.7: genres 6.3, and names of artists 1.8        |
+| 2, with artists, genres and years | 3        | 7.7: an artist 10, and a genre with a decade 6.5 |
+
+- **People type names of artists first.** The sound of a name says nothing, so looking it up is needed and not an extra.
+- **Comparing songs with songs looks best.** For the artist, all five songs of others fit too. That is one search, so it is a good sign and not proof.
+- **A genre with a decade is just below the limit.** There were only 1,000 songs to choose from, and some years in the library are not those of the song.
+- **The index takes 1.8 seconds for each song,** so about 15 hours for 30,000. Whole files were a bit faster than parts that Jellyfin converts. All 1,000 songs could be read.
+- **Not tried yet:** themes about a mood or an instrument, and starting from a song.
 
 Only Android decides here. iPhones are tried too, and what fails there is written down as a known limit. If the matches are poor, compare the other CLAP models, then add tags and lyrics with EmbeddingGemma, before giving up.
 

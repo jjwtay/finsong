@@ -95,6 +95,45 @@ export async function drawSongs(
   return { songs: Items.map(songOf), total: TotalRecordCount };
 }
 
+/** All artists of the library. */
+export async function allArtists(
+  session: Session,
+): Promise<readonly { readonly id: string; readonly name: string }[]> {
+  const query = new URLSearchParams({
+    userId: session.userId,
+    enableImages: "false",
+    enableUserData: "false",
+  });
+  const items = await itemsOf(session, `Artists?${query}`);
+  return items.map(({ Id, Name }) => ({ id: Id, name: Name ?? "" }));
+}
+
+/** Some songs of an artist, drawn by chance from the whole library. */
+export async function songsOfArtist(
+  session: Session,
+  artistId: string,
+  count: number,
+): Promise<readonly Song[]> {
+  const query = new URLSearchParams({
+    userId: session.userId,
+    artistIds: artistId,
+    includeItemTypes: "Audio",
+    recursive: "true",
+    sortBy: "Random",
+    limit: String(count),
+    fields: "Genres",
+  });
+  return (await itemsOf(session, `Items?${query}`)).map(songOf);
+}
+
+const itemsOf = async (session: Session, path: string): Promise<readonly Item[]> => {
+  const response = await fetch(`${session.address}/${path}`, {
+    headers: { Authorization: authorization(session.deviceId, session.token) },
+  });
+  if (!response.ok) throw new Error(`Jellyfin did not answer as expected (${response.status}).`);
+  return ((await response.json()) as { Items: readonly Item[] }).Items;
+};
+
 /** A song, from what Jellyfin calls an item. */
 export function songOf(item: Item): Song {
   return {
