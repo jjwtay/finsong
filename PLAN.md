@@ -124,6 +124,7 @@ src/
 ```
 
 - **The features use `core`, and never each other.**
+- **What differs between a browser and an app is behind a small interface in `core`:** playing sound, asking servers, and saving files. The website has one version of each, and an app can bring its own.
 - **Karaoke is only loaded when it is opened,** and so is each model.
 - **The queue is made for both from the start:** an entry says who added it (a station or a person, with a name) and if it is ready.
 - **Proposed tools:** TypeScript, Vite, Lit, Transformers.js, and oxlint, oxfmt, Vitest and Playwright.
@@ -163,6 +164,17 @@ Removing vocals, the queue with its states, and lyrics. **Before it starts,** th
 
 Adding songs from other devices, with the name of the singer.
 
+### 6. Apps, with Tauri
+
+The same pages as an app for desktop, Android and iOS. Tauri adds one folder, `src-tauri/`, and uses the build of the website.
+
+- **What it adds:** the app stores, backups without asking, and probably iPhones without HTTPS at home, since the app and not the page can ask Jellyfin.
+- **Sound needs its own version.** Android only keeps playing for sure from a [media service](https://developer.android.com/media/media3/session/background-playback). Chrome has one, and a page inside an app does not. There are plugins from others, such as [native-audio](https://docs.rs/crate/tauri-plugin-native-audio/1.0.5), which were not tried.
+- **Stations move over with a backup file,** since an app does not see what the website stored.
+- **iOS needs a Mac** and a paid Apple account.
+
+It can come sooner: if Chrome does not pass the test with the locked screen, this is the way out.
+
 ## Open questions
 
 1. **How does the main device learn who sings?** Either each singer has a Jellyfin user, or phones connect directly.
@@ -179,8 +191,12 @@ On January 1, 2027:
 - **ListenBrainz instead of Last.fm.** It needs no key, and the API of Last.fm is [only for non-commercial use](https://www.last.fm/api/tos).
 - **No container, even if it would be easier,** since "just a website" is what lets others use it.
 
+- **One package, and not a monorepo.** Tauri does not need one. It changes when a part is published by itself, such as removing vocals.
+
 ## Later
 
 - **Away from home:** Jellyfin then needs an HTTPS address, which also makes iPhones possible.
-- **Income:** plain links, such as "buy this album", or a donation button. Never the scripts of an ad network, because of the login on the page. Check the licenses of the models and the terms of ListenBrainz and GitHub Pages first.
+- **Income, on the website:** plain links, such as "buy this album", or a donation button. Never the scripts of an ad network, because of the login on the page.
+- **Income, in the apps:** a small price in the stores while the website stays free, or ads. Ads can be shown by the app outside of the page, but the plugins for it are from others, and ads bring questions about consent and privacy. Desktop has few choices.
+- **Before any income,** check the licenses of the models, above all the weights of Demucs, and the terms of ListenBrainz, GitHub Pages and the stores.
 - **A package for removing vocals,** if that part turns out well.
