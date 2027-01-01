@@ -1,0 +1,181 @@
+# Finsong: plan
+
+Written January 1, 2027. **Status: nothing is built yet.** Milestone 0 is a trial that decides whether and how to continue.
+
+Endless radio stations from your own Jellyfin music, and later karaoke. The name is "fin", as in Jellyfin, and "song".
+
+## Problem
+
+Jellyfin plays what you choose: albums, songs and playlists. Its Instant Mix makes a list that ends. There is no "play something like this, and keep going".
+
+## The idea
+
+Type a theme or pick a song, and a station starts that never ends. Thumbs up, thumbs down and skips steer it. Later, the app suggests new artists for Lidarr, and has a karaoke mode.
+
+## Scope
+
+- **A static website,** hosted on GitHub Pages, that anyone can use with their own Jellyfin, or download and host.
+- **No new server.** Jellyfin is the only one that is needed. Lidarr is optional.
+- **Free AI models that run in the browser.** No paid service, and no key for one.
+- **A progressive web app:** it can be installed on a phone.
+- **The whole UI is made with `cuttle-ui`.** What is missing is built here from its parts, and can move to Cuttle later.
+- **Not planned:** managing the library, video, other music servers, and downloading music.
+- **No ads for now.** See [Later](#later).
+
+## What was checked
+
+On January 1, 2027, from documentation, source code and one live request. **Nothing was tried on a phone or with a real library.**
+
+| Question                                          | Answer                                                                                                                                                                                          |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Can a website call Jellyfin and Lidarr?           | Yes, both allow other websites by default (CORS). In Jellyfin it is a setting                                                                                                                   |
+| From an HTTPS page to `http://` at home?          | Chrome 142 and newer: [yes, after the user allows it](https://developer.chrome.com/blog/local-network-access). Safari: [no](https://bugs.webkit.org/show_bug.cgi?id=171934). Firefox: not known |
+| Can one device add songs to the queue of another? | Jellyfin 12.4 has `PlayNext` and `PlayLast` for other sessions. The request has no place for the name of a singer                                                                               |
+| Lyrics?                                           | Jellyfin has lyrics with times, and can search for missing ones                                                                                                                                 |
+| A model that matches text with sound?             | CLAP, from LAION, Apache 2.0, [converted for the browser](https://huggingface.co/Xenova/larger_clap_music_and_speech). Small versions: 78 MB for sound, and 127 MB for text                     |
+| Suggestions for artists?                          | ListenBrainz gives similar artists without a key, also to a website. It is their "labs" API, which can change                                                                                   |
+| Removing vocals in the browser?                   | Demucs, [about 170 MB](https://github.com/timcsy/demucs-web). One developer reports [3 times real time](https://github.com/bakkot/demucs-js) with a graphics card, and much slower without      |
+| May we use the weights of Demucs?                 | **Not clear.** The code has the MIT License, but one port says the weights are for [personal and research use only](https://github.com/bakkot/demucs-js/blob/main/LICENSE.md)                   |
+
+**What this means for iPhones:** the hosted site only works there when Jellyfin has an HTTPS address. Hosting the files at home without HTTPS does not help, since browsers then allow neither installing the app nor the graphics card (WebGPU).
+
+### What there is already
+
+- **[AudioMuse-AI](https://github.com/NeptuneHub/AudioMuse-AI)** analyzes a Jellyfin library, also with CLAP, and makes playlists from similar songs or a text. It needs a container of its own. Trying it is a cheap way to hear if this kind of matching is good. It has the AGPL, so none of its code can be used here.
+- **[Karaoke For Jellyfin](https://github.com/johnpc/karaoke-for-jellyfin)** has phones that add songs, a screen for the TV and lyrics, under the MIT License. It needs a server too, and its README says nothing about removing vocals.
+
+What is different here: no server, stations that learn while they play, and karaoke from ordinary songs.
+
+## How it works
+
+### The index
+
+CLAP turns a sound or a text into 512 numbers, so that a song and words that describe it end up close together.
+
+- **Made once, on a computer.** It goes through the library in the background, listens to a few short parts of each song, and saves one result per song. It can stop and continue, and later only does new songs.
+- **Small:** about 5 MB for 10,000 songs, with one byte for each number. Comparing a station with all of them is simple math, without a database for it.
+- **Copied to phones,** which are too slow to make it. First as a file, later maybe directly between the devices.
+
+### A station
+
+1. **It starts from a song or a theme.** A song needs no model on the phone, only the index. A theme needs the text half of CLAP, which is downloaded once.
+2. **Words about facts become filters.** CLAP knows how music sounds, such as "calm piano". It does not know years, places or lyrics. Genres and years, such as "90s", are looked up in Jellyfin.
+3. **Each song gets a score:** closer to the start and to what was liked is better, and closer to what was disliked is worse. Songs and artists that just played have to wait.
+4. **The next one is drawn by chance from the best,** so that a station is not the same every day.
+5. **A few songs are queued ahead.** A thumb changes them at once. When good matches run out, the station slowly widens, and then repeats.
+
+| The listener     | What it does                                                          |
+| ---------------- | --------------------------------------------------------------------- |
+| Thumbs up        | Pulls this station closer to the song                                 |
+| Thumbs down      | Skips, pushes this station away, and never plays the song in it again |
+| Skip             | A mild no. Late in a song it counts less                              |
+| Plays to the end | A very mild yes                                                       |
+
+Each station learns by itself. Together, they are the taste that suggestions for artists start from.
+
+### The player
+
+One `<audio>` element that plays directly from Jellyfin, with the buttons on the lock screen. Nothing is put between them for stations, since that is what most often breaks in the background on iPhones. Jellyfin is told what plays, so that its play counts stay right.
+
+### What is stored, and backups
+
+Everything is in IndexedDB: the login, the index, stations, thumbs and settings.
+
+- **Where the browser can write files,** the app saves a backup to a chosen folder by itself.
+- **Elsewhere, such as on iPhones, it reminds:** "It may be time for a backup", after about 50 new thumbs. A tap opens the share sheet.
+- **A backup has the stations, thumbs and index.** Never the login or keys.
+- **Sync, later:** thumbs are small enough for the display preferences of a Jellyfin user. They are saved as single events, so two devices can be merged.
+
+### Safety
+
+The page holds a Jellyfin login and maybe a Lidarr key, which gives full control of Lidarr. So:
+
+- **No scripts from other sites,** also no analytics or ads. All code is part of the app.
+- **Only these servers are asked:** Jellyfin, Lidarr, Hugging Face for the models, and ListenBrainz, which gets the ids of artists when suggestions are on.
+
+### Suggestions for artists
+
+ListenBrainz gives artists that are similar to the liked ones. Those in the library are left out. Each suggestion says why it is there, and nothing goes to Lidarr without a tap on "Add".
+
+### Karaoke
+
+- **The main device is a computer** with a graphics card, connected to the TV or speakers. It removes the vocals, shows the lyrics and plays.
+- **Songs are prepared ahead.** The queue shows each one as waiting, preparing, ready or failed. A song that is not ready does not hold up the others.
+- **Vocals can be turned down instead of off,** since both parts are kept.
+- **Prepared songs stay on the device,** up to a limit that the user sets. The oldest go first.
+- **Phones add songs** through Jellyfin, which passes them to the main device. Guests without a login could scan a QR code for a direct connection (WebRTC). That needs a free public service, only to bring the two together.
+
+## Structure
+
+One app in one repository. Stations and karaoke share the login, library, queue and player.
+
+```text
+src/
+├── core/         # Jellyfin, queue, player, storage
+├── stations/     # Index, scores, thumbs
+├── suggestions/  # ListenBrainz and Lidarr
+├── karaoke/      # Removing vocals, lyrics, songs from phones
+└── app/          # Pages and navigation, with Cuttle
+```
+
+- **The features use `core`, and never each other.**
+- **Karaoke is only loaded when it is opened,** and so is each model.
+- **The queue is made for both from the start:** an entry says who added it (a station or a person, with a name) and if it is ready.
+- **Proposed tools:** TypeScript, Vite, Lit, Transformers.js, and oxlint, oxfmt, Vitest and Playwright.
+
+## Milestones
+
+### 0. Trial
+
+Throwaway code that answers what could stop the project. The limits are proposals.
+
+| Question                                        | Continue when                                                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Does music go on with a locked screen?          | 10 songs in a row on each kind of phone, as an installed app and in a browser tab                 |
+| Does the hosted page reach Jellyfin and Lidarr? | It logs in, plays a song and reads the artists of Lidarr, on a computer and on each kind of phone |
+| Are the matches good?                           | With about 200 songs, 20 themes and 10 songs to start from: on average, 7 of the first 10 fit     |
+| How long does the index take?                   | The whole library in one night on a computer                                                      |
+
+If only the locked screen fails on iPhones, the choice is between a browser tab, Android only, and a small native app around the same page. If the matches are poor, compare the other CLAP models, then add tags and lyrics with EmbeddingGemma, before giving up.
+
+### 1. Stations
+
+Login, index, stations from a song or theme, the endless player, thumbs and skips. **Done when** it is used at home for a week instead of Jellyfin's own player.
+
+### 2. Phones
+
+Installing, copying the index, backups and the reminder. **Done when** a phone plays stations without a computer that is on.
+
+### 3. New artists
+
+Suggestions, and adding them to Lidarr.
+
+### 4. Karaoke on one device
+
+Removing vocals, the queue with its states, and lyrics. **Before it starts,** the license of the weights has to be clear.
+
+### 5. Karaoke with phones
+
+Adding songs from other devices, with the name of the singer.
+
+## Open questions
+
+1. **Which phones** are in the house: iPhone, Android or both?
+2. **Does Jellyfin have an HTTPS address,** and should the app work away from home?
+3. **How many songs** are in the library?
+4. **Is a model from outside the United States fine?** LAION, which made CLAP, is a German organization. Microsoft has [a CLAP of its own](https://github.com/microsoft/CLAP), but no version for the browser is known, so it would have to be converted.
+5. **How does the main device learn who sings?** Either each singer has a Jellyfin user, or phones connect directly.
+
+## Decisions
+
+On January 1, 2027:
+
+- **One app for stations and karaoke,** not two. They share most of the code.
+- **CLAP instead of a language model that picks songs.** It knows the sound, is small, and the choice of each song is then only math.
+- **ListenBrainz instead of Last.fm.** It needs no key, and the API of Last.fm is [only for non-commercial use](https://www.last.fm/api/tos).
+- **No container, even if it would be easier,** since "just a website" is what lets others use it.
+
+## Later
+
+- **Income:** plain links, such as "buy this album", or a donation button. Never the scripts of an ad network, because of the login on the page. Check the licenses of the models and the terms of ListenBrainz and GitHub Pages first.
+- **A package for removing vocals,** if that part turns out well.
