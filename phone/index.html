@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-cuttle-color="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0d1216" />
+    <title>Finsong phone test</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon-192.png" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Does it keep playing?</h1>
+      <p>This page plays 10 songs from your Jellyfin while your phone is locked.</p>
+
+      <cuttle-card id="sign-in">
+        <h2 slot="title">1. Your Jellyfin</h2>
+        <span slot="description"
+          >Use the same Wi-Fi as Jellyfin. When Chrome asks to reach devices on your network, press
+          Allow.</span
+        >
+        <form>
+          <cuttle-text-field
+            name="address"
+            label="Address"
+            placeholder="http://192.168.1.50:8096"
+            inputmode="url"
+            required
+          ></cuttle-text-field>
+          <cuttle-text-field
+            name="name"
+            label="User name"
+            autocomplete="username"
+            required
+          ></cuttle-text-field>
+          <cuttle-text-field
+            name="password"
+            label="Password"
+            type="password"
+            autocomplete="current-password"
+            help="Only sent to your Jellyfin, and not kept."
+          ></cuttle-text-field>
+          <cuttle-button type="submit" intent="primary">Sign in</cuttle-button>
+        </form>
+      </cuttle-card>
+
+      <cuttle-card id="test" hidden>
+        <h2 slot="title">2. Start, and lock your phone</h2>
+        <span slot="description"
+          >Press a button, check that you hear music, and lock the screen.</span
+        >
+        <div class="buttons">
+          <cuttle-button id="quick" intent="primary">Quick: about 7 minutes</cuttle-button>
+          <cuttle-button id="full" variant="outline">Whole songs</cuttle-button>
+          <cuttle-button id="stop" intent="danger" variant="soft" hidden>Stop</cuttle-button>
+        </div>
+        <p id="playing" role="status"></p>
+        <p class="muted">
+          Quick plays the last 40 seconds of each song. Please also press Next once on the lock
+          screen.
+        </p>
+      </cuttle-card>
+
+      <cuttle-card id="result" hidden>
+        <h2 slot="title">3. Result</h2>
+        <p id="verdict"></p>
+        <ul id="facts"></ul>
+        <cuttle-button id="copy" variant="outline">Copy the result</cuttle-button>
+        <p class="muted">It has times and counts, and no names of songs or addresses.</p>
+      </cuttle-card>
+
+      <cuttle-card id="lidarr" hidden>
+        <h2 slot="title">Lidarr, if you like</h2>
+        <span slot="description"
+          >Only checks that this page can reach it. Nothing is added or kept.</span
+        >
+        <form>
+          <cuttle-text-field
+            name="address"
+            label="Address"
+            placeholder="http://192.168.1.50:8686"
+            inputmode="url"
+            required
+          ></cuttle-text-field>
+          <cuttle-text-field
+            name="key"
+            label="API key"
+            type="password"
+            autocomplete="off"
+            help="In Lidarr: Settings, General."
+            required
+          ></cuttle-text-field>
+          <cuttle-button type="submit" variant="outline">Check</cuttle-button>
+        </form>
+        <p id="lidarr-result" role="status"></p>
+      </cuttle-card>
+
+      <cuttle-alert id="problem" intent="danger" hidden></cuttle-alert>
+    </main>
+  </body>
+</html>

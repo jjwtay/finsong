@@ -16,3 +16,7 @@ npm run trial
 ```
 
 Open <http://localhost:5180/> in Chrome and sign in. The page listens to 1,000 songs of your library, and then you try themes and songs, and say what fits. Everything stays in your browser, except what you save as a file.
+
+## The phone test
+
+<https://jjwtay.github.io/finsong/test/> plays 10 songs from your Jellyfin, to hear if the music goes on while the phone is locked. Open it in Chrome on Android, in the same network as your Jellyfin. Your login is only sent to your Jellyfin, and is not kept.

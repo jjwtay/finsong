@@ -13,7 +13,9 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "draft": "vite draft --port 5181 --strictPort",
-    "draft:build": "vite build draft"
+    "draft:build": "vite build draft",
+    "phone": "vite phone --port 5182 --strictPort",
+    "phone:build": "vite build phone"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.4.0",
