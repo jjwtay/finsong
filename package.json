@@ -1,0 +1,28 @@
+{
+  "name": "finsong",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Endless radio stations from your own Jellyfin music, in the browser",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "trial": "vite trial --port 5180 --strictPort",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.4.0",
+    "cuttle-ui": "^0.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

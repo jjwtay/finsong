@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-cuttle-color="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Finsong trial</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <cuttle-app-bar><span slot="title">Finsong trial</span></cuttle-app-bar>
+    <main>
+      <cuttle-card>
+        <h2 slot="title">1. Your Jellyfin</h2>
+        <form id="sign-in">
+          <cuttle-text-field
+            name="address"
+            label="Address"
+            placeholder="http://192.168.1.50:8096"
+            help="Use the numbers, not a name."
+            required
+          ></cuttle-text-field>
+          <cuttle-text-field
+            name="name"
+            label="User name"
+            autocomplete="username"
+            required
+          ></cuttle-text-field>
+          <cuttle-text-field
+            name="password"
+            label="Password"
+            type="password"
+            autocomplete="current-password"
+            help="Only sent to your Jellyfin, and not kept."
+          ></cuttle-text-field>
+          <cuttle-button type="submit" intent="primary">Sign in</cuttle-button>
+        </form>
+        <div id="signed-in" class="line" hidden>
+          <span></span>
+          <cuttle-button size="small" variant="outline">Sign out</cuttle-button>
+        </div>
+      </cuttle-card>
+
+      <cuttle-card id="listen" hidden>
+        <h2 slot="title">2. Listen to 1,000 songs</h2>
+        <span slot="description">Drawn by chance. You can stop and go on at any time.</span>
+        <div class="line">
+          <cuttle-button id="start" intent="primary">Start</cuttle-button>
+          <span id="count" role="status"></span>
+        </div>
+        <cuttle-progress id="progress" label="Songs" value="0"></cuttle-progress>
+        <p id="speed" class="muted"></p>
+      </cuttle-card>
+
+      <cuttle-card id="try" hidden>
+        <h2 slot="title">3. Try themes and songs</h2>
+        <span slot="description"
+          >Say for each song if it fits. Skip themes you have no music for.</span
+        >
+        <cuttle-toggle-group id="kind" aria-label="Start from" value="theme" required>
+          <cuttle-toggle value="theme">A theme</cuttle-toggle>
+          <cuttle-toggle value="song">A song</cuttle-toggle>
+        </cuttle-toggle-group>
+        <form id="search" class="line">
+          <cuttle-text-field label="Theme" type="search" required></cuttle-text-field>
+          <cuttle-button type="submit" intent="primary">Find</cuttle-button>
+        </form>
+        <div id="ideas" class="chips"></div>
+        <h3 id="wanted"></h3>
+        <ol id="matches"></ol>
+      </cuttle-card>
+
+      <cuttle-card id="result" hidden>
+        <h2 slot="title">4. Result</h2>
+        <div id="averages"></div>
+        <div id="searches" class="chips"></div>
+        <cuttle-button id="save" variant="outline">Save the result as a file</cuttle-button>
+      </cuttle-card>
+
+      <cuttle-alert id="problem" intent="danger" hidden></cuttle-alert>
+    </main>
+    <footer id="player" hidden>
+      <cuttle-button id="pause" intent="primary" size="small">Pause</cuttle-button>
+      <span id="playing"></span>
+      <cuttle-slider id="position" aria-label="Position" min="0" value="0"></cuttle-slider>
+    </footer>
+  </body>
+</html>

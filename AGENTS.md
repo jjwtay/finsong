@@ -2,7 +2,9 @@
 
 Finsong plays endless stations from a Jellyfin music library, as a static website. [PLAN.md](PLAN.md) has the scope, the facts that were checked, the milestones and the decisions. Read it first.
 
-**Status:** planned. Milestone 0, the trial, comes before any other code.
+**Status:** milestone 0, the trial, has started. `trial/` has a page that tests how good the matches are and how long the index takes. It is throwaway code: nothing in it is a decision for the app.
+
+**Checks:** `npm test`, `npm run typecheck`, `npm run lint` and `npm run format:check`. After another model is chosen, `node trial/tests/make-check.ts` writes the known result that graphics cards are checked against.
 
 ## Working Rules
 
