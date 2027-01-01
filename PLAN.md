@@ -17,8 +17,10 @@ Type a theme or pick a song, and a station starts that never ends. Thumbs up, th
 - **A static website,** hosted on GitHub Pages, that anyone can use with their own Jellyfin, or download and host.
 - **No new server.** Jellyfin is the only one that is needed. Lidarr is optional.
 - **Free AI models that run in the browser.** No paid service, and no key for one.
-- **A progressive web app:** it can be installed on a phone.
+- **A progressive web app:** it can be installed on a phone. Android has to work. iPhones are welcome, but never hold up a milestone.
 - **The whole UI is made with `cuttle-ui`.** What is missing is built here from its parts, and can move to Cuttle later.
+- **Made for libraries of about 30,000 songs.**
+- **At home only, for now.** It does not have to work outside the home network, so Jellyfin needs no HTTPS address for Chrome.
 - **Not planned:** managing the library, video, other music servers, and downloading music.
 - **No ads for now.** See [Later](#later).
 
@@ -37,6 +39,8 @@ On January 1, 2027, from documentation, source code and one live request. **Noth
 | Removing vocals in the browser?                   | Demucs, [about 170 MB](https://github.com/timcsy/demucs-web). One developer reports [3 times real time](https://github.com/bakkot/demucs-js) with a graphics card, and much slower without      |
 | May we use the weights of Demucs?                 | **Not clear.** The code has the MIT License, but one port says the weights are for [personal and research use only](https://github.com/bakkot/demucs-js/blob/main/LICENSE.md)                   |
 
+**What this means for Android:** use the address with numbers, such as `http://192.168.1.50:8096`. Chrome then knows that it is at home, also for the sound. With a name such as `jellyfin.lan` it may not.
+
 **What this means for iPhones:** the hosted site only works there when Jellyfin has an HTTPS address. Hosting the files at home without HTTPS does not help, since browsers then allow neither installing the app nor the graphics card (WebGPU).
 
 ### What there is already
@@ -53,7 +57,8 @@ What is different here: no server, stations that learn while they play, and kara
 CLAP turns a sound or a text into 512 numbers, so that a song and words that describe it end up close together.
 
 - **Made once, on a computer.** It goes through the library in the background, listens to a few short parts of each song, and saves one result per song. It can stop and continue, and later only does new songs.
-- **Small:** about 5 MB for 10,000 songs, with one byte for each number. Comparing a station with all of them is simple math, without a database for it.
+- **Usable before it is finished.** It takes songs from all over the library first, and stations play from what is there.
+- **Small:** about 15 MB for 30,000 songs, with one byte for each number. Comparing a station with all of them is simple math, without a database for it.
 - **Copied to phones,** which are too slow to make it. First as a file, later maybe directly between the devices.
 
 ### A station
@@ -83,7 +88,7 @@ Everything is in IndexedDB: the login, the index, stations, thumbs and settings.
 
 - **Where the browser can write files,** the app saves a backup to a chosen folder by itself.
 - **Elsewhere, such as on iPhones, it reminds:** "It may be time for a backup", after about 50 new thumbs. A tap opens the share sheet.
-- **A backup has the stations, thumbs and index.** Never the login or keys.
+- **A backup has the stations and thumbs,** and never the login or keys. The index is a file of its own, since it is larger and seldom changes.
 - **Sync, later:** thumbs are small enough for the display preferences of a Jellyfin user. They are saved as single events, so two devices can be merged.
 
 ### Safety
@@ -129,14 +134,14 @@ src/
 
 Throwaway code that answers what could stop the project. The limits are proposals.
 
-| Question                                        | Continue when                                                                                     |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Does music go on with a locked screen?          | 10 songs in a row on each kind of phone, as an installed app and in a browser tab                 |
-| Does the hosted page reach Jellyfin and Lidarr? | It logs in, plays a song and reads the artists of Lidarr, on a computer and on each kind of phone |
-| Are the matches good?                           | With about 200 songs, 20 themes and 10 songs to start from: on average, 7 of the first 10 fit     |
-| How long does the index take?                   | The whole library in one night on a computer                                                      |
+| Question                                        | Continue when                                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Does music go on with a locked screen?          | 10 songs in a row on Android, as an installed app                                                             |
+| Does the hosted page reach Jellyfin and Lidarr? | It logs in, plays a song and reads the artists of Lidarr, on a computer and on Android                        |
+| Are the matches good?                           | With about 1,000 songs of all genres, 20 themes and 10 songs to start from: on average, 7 of the first 10 fit |
+| How long does the index take?                   | At most 3 seconds for each song on a computer, which is about 25 hours for 30,000 songs                       |
 
-If only the locked screen fails on iPhones, the choice is between a browser tab, Android only, and a small native app around the same page. If the matches are poor, compare the other CLAP models, then add tags and lyrics with EmbeddingGemma, before giving up.
+Only Android decides here. iPhones are tried too, and what fails there is written down as a known limit. If the matches are poor, compare the other CLAP models, then add tags and lyrics with EmbeddingGemma, before giving up.
 
 ### 1. Stations
 
@@ -160,22 +165,22 @@ Adding songs from other devices, with the name of the singer.
 
 ## Open questions
 
-1. **Which phones** are in the house: iPhone, Android or both?
-2. **Does Jellyfin have an HTTPS address,** and should the app work away from home?
-3. **How many songs** are in the library?
-4. **Is a model from outside the United States fine?** LAION, which made CLAP, is a German organization. Microsoft has [a CLAP of its own](https://github.com/microsoft/CLAP), but no version for the browser is known, so it would have to be converted.
-5. **How does the main device learn who sings?** Either each singer has a Jellyfin user, or phones connect directly.
+1. **How does the main device learn who sings?** Either each singer has a Jellyfin user, or phones connect directly.
 
 ## Decisions
 
 On January 1, 2027:
 
+- **Android is required, and iPhones are optional.**
+- **At home is enough for now.** Away from home comes later.
 - **One app for stations and karaoke,** not two. They share most of the code.
+- **CLAP from LAION,** and not the one from Microsoft, which would have to be converted for the browser first.
 - **CLAP instead of a language model that picks songs.** It knows the sound, is small, and the choice of each song is then only math.
 - **ListenBrainz instead of Last.fm.** It needs no key, and the API of Last.fm is [only for non-commercial use](https://www.last.fm/api/tos).
 - **No container, even if it would be easier,** since "just a website" is what lets others use it.
 
 ## Later
 
+- **Away from home:** Jellyfin then needs an HTTPS address, which also makes iPhones possible.
 - **Income:** plain links, such as "buy this album", or a donation button. Never the scripts of an ad network, because of the login on the page. Check the licenses of the models and the terms of ListenBrainz and GitHub Pages first.
 - **A package for removing vocals,** if that part turns out well.
