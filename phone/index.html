@@ -51,8 +51,14 @@
       <cuttle-card id="test" hidden>
         <h2 slot="title">2. Start, and lock your phone</h2>
         <span slot="description"
-          >Press a button, check that you hear music, and lock the screen.</span
+          >Start with A. When it says that the next song is loaded, lock the screen.</span
         >
+        <div class="buttons">
+          <cuttle-toggle-group id="way" aria-label="How it plays" value="players" required>
+            <cuttle-toggle value="players">A: two players</cuttle-toggle>
+            <cuttle-toggle value="stream">B: one stream</cuttle-toggle>
+          </cuttle-toggle-group>
+        </div>
         <div class="buttons">
           <cuttle-button id="quick" intent="primary">Quick: about 7 minutes</cuttle-button>
           <cuttle-button id="full" variant="outline">Whole songs</cuttle-button>
@@ -61,7 +67,7 @@
         <p id="playing" role="status"></p>
         <p class="muted">
           Quick plays the last 40 seconds of each song. Please also press Next once on the lock
-          screen.
+          screen. If A stops, try B.
         </p>
       </cuttle-card>
 
@@ -70,7 +76,9 @@
         <p id="verdict"></p>
         <ul id="facts"></ul>
         <cuttle-button id="copy" variant="outline">Copy the result</cuttle-button>
-        <p class="muted">It has times and counts, and no names of songs or addresses.</p>
+        <p class="muted">
+          It has the times and counts of your last tests, and no names of songs or addresses.
+        </p>
       </cuttle-card>
 
       <cuttle-card id="lidarr" hidden>

@@ -10,6 +10,9 @@ export type What =
   | "hidden"
   | "visible"
   | "frozen"
+  | "loaded"
+  | "resumed"
+  | "slept"
   | "done";
 export interface Entry {
   /** Milliseconds since 1970. */
@@ -23,6 +26,20 @@ export interface Entry {
 }
 
 export const SONGS = 10;
+
+/** One test. */
+export interface Run {
+  readonly kind: "quick" | "full";
+  readonly way: "players" | "stream" | "direct" | "file";
+  readonly installed: boolean;
+  readonly entries: readonly Entry[];
+}
+/** The tests that were saved. The first version of this page only kept one. */
+export function runsIn(saved: unknown): readonly Run[] {
+  if (Array.isArray(saved)) return saved as readonly Run[];
+  const one = saved as Run | null;
+  return one?.entries?.length ? [one] : [];
+}
 
 export interface Summary {
   readonly good: boolean;
@@ -46,8 +63,9 @@ export function summary(entries: readonly Entry[]): Summary {
   for (const entry of entries) {
     const { at, what, song } = entry;
     if (what === "ended" || what === "next") over = at;
-    if (what === "playing" && song !== undefined && !first.has(song)) {
-      first.set(song, entry);
+    const begins = what === "playing" && song !== undefined && !first.has(song);
+    if (begins) first.set(song, entry);
+    if (begins || what === "resumed") {
       if (over !== undefined) longestGap = Math.max(longestGap, at - over);
       over = undefined;
     }

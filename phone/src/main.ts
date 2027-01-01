@@ -3,12 +3,14 @@ import "cuttle-ui/alert.js";
 import "cuttle-ui/button.js";
 import "cuttle-ui/card.js";
 import "cuttle-ui/text-field.js";
+import "cuttle-ui/toggle-group.js";
 import { setStyleTheme } from "cuttle-ui/theme.js";
 import { material3 } from "cuttle-ui/themes/material-3.js";
 
 import * as jellyfin from "../../trial/src/jellyfin.ts";
 import type { Session, Song } from "../../trial/src/jellyfin.ts";
-import { type Entry, SONGS, summary, type What } from "./log.ts";
+import { type Entry, runsIn, type Run, SONGS, summary, type What } from "./log.ts";
+import { oneStream, type Player, twoPlayers, type Way } from "./player.ts";
 
 setStyleTheme(material3);
 
@@ -32,25 +34,30 @@ const tell = (error: unknown): void => {
 
 // --- The log. It is saved at once, so that it survives when Chrome closes the page. ---
 
-let entries: Entry[] = [];
-let installed = false;
-let way: "direct" | "file" = "direct";
-let kind: "quick" | "full" = "quick";
+/** How many tests are kept. */
+const KEPT = 6;
+let runs: Run[] = [];
 let running = false;
 
-const report = (): string => {
-  const { errors, ...numbers } = summary(entries);
-  const since = entries[0]?.at ?? 0;
-  const lines = entries.map(({ at, what, hidden, song, note }) =>
-    [((at - since) / 1000).toFixed(1), what, song ?? "", hidden ? "locked" : "", note ?? ""].join(
-      " ",
-    ),
-  );
-  const facts = { kind, way, installed, ...numbers, errors, browser: navigator.userAgent };
-  return `${JSON.stringify(facts)}\n${lines.join("\n")}`;
-};
+const report = (): string =>
+  [
+    ...runs.map(({ entries, ...facts }) => {
+      const since = entries[0]?.at ?? 0;
+      const lines = entries.map(({ at, what, hidden, song, note }) =>
+        [
+          ((at - since) / 1000).toFixed(1),
+          what,
+          song ?? "",
+          hidden ? "locked" : "",
+          note ?? "",
+        ].join(" "),
+      );
+      return `${JSON.stringify({ ...facts, ...summary(entries) })}\n${lines.join("\n")}`;
+    }),
+    navigator.userAgent,
+  ].join("\n\n");
 const note = (what: What, song?: number, text?: string): void => {
-  entries.push({
+  (runs.at(-1)?.entries as Entry[] | undefined)?.push({
     at: Date.now(),
     what,
     hidden: document.visibilityState === "hidden",
@@ -58,15 +65,18 @@ const note = (what: What, song?: number, text?: string): void => {
     ...(text && { note: text }),
   });
   try {
-    localStorage.setItem(SAVED, JSON.stringify({ entries, installed, way, kind }));
+    localStorage.setItem(SAVED, JSON.stringify(runs));
   } catch {
     // Without it, the result is only lost when the page is closed.
   }
   if (document.visibilityState === "visible") showResult();
 };
+const WAYS = { players: "A", stream: "B", direct: "the first version", file: "the first version" };
 const showResult = (): void => {
-  const result = summary(entries);
-  find("#result").hidden = entries.length === 0;
+  const run = runs.at(-1);
+  find("#result").hidden = !run;
+  if (!run) return;
+  const result = summary(run.entries);
   find("#verdict").textContent = result.good
     ? "It works: the music went on while locked."
     : running
@@ -75,12 +85,13 @@ const showResult = (): void => {
         ? "All songs played, but the phone was not locked for most of them."
         : "It stopped before the end.";
   const facts = [
+    `Way: ${WAYS[run.way]}`,
     `${result.played} of ${SONGS} songs played`,
     `${result.lockedStarts} of them began while locked`,
     `Locked for ${result.lockedMinutes.toFixed(1)} minutes`,
     `Longest silence between songs: ${result.longestGap.toFixed(1)} seconds`,
     `Next on the lock screen: ${result.nextPresses ? "works" : "not pressed yet"}`,
-    `Opened as ${installed ? "an installed app" : "a page in the browser"}`,
+    `Opened as ${run.installed ? "an installed app" : "a page in the browser"}`,
     ...result.errors.map((error) => `Problem: ${error}`),
   ];
   find("#facts").replaceChildren(
@@ -92,133 +103,139 @@ document.addEventListener("visibilitychange", () => {
   else showResult();
 });
 document.addEventListener("freeze", () => running && note("frozen"));
+// A page that sleeps cannot write it down, but it sees afterwards that time is missing.
+let awake = Date.now();
+setInterval(() => {
+  const away = Date.now() - awake;
+  awake = Date.now();
+  if (running && away > 20_000) note("slept", undefined, `${Math.round(away / 1000)} seconds`);
+}, 5000);
 
-// --- The player. One element for all songs, since a new one may not start while locked. ---
+// --- The player, and the controls on the lock screen ---
 
-const audio = new Audio();
 let session: Session | undefined;
 let songs: readonly Song[] = [];
+let player: Player | undefined;
 let at = 0;
-/** The next file, when songs are fetched as files. */
-let ahead: { readonly id: string; readonly file: Promise<string> } | undefined;
-let quit = new AbortController();
 
-const fileOf = (login: Session, song: Song): Promise<string> => {
-  if (ahead?.id === song.id) return ahead.file;
-  const file = jellyfin
-    .wholeFile(login, song, quit.signal)
-    .then((bytes) => URL.createObjectURL(new Blob([bytes])));
-  // It is asked for again when it is needed, and fails there.
-  file.catch(() => (ahead = undefined));
-  ahead = { id: song.id, file };
-  return file;
-};
-const playSong = async (): Promise<void> => {
-  const song = songs[at];
-  if (!session || !song) return;
-  const before = audio.src;
-  audio.src = way === "direct" ? jellyfin.playAddress(session, song) : await fileOf(session, song);
-  if (before.startsWith("blob:")) URL.revokeObjectURL(before);
-  if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: song.name,
-      artist: song.artist,
-      album: `Song ${at + 1} of ${SONGS}`,
-      artwork: [{ src: new URL("icon-512.png", document.baseURI).href, sizes: "512x512" }],
-    });
-  }
-  find("#playing").textContent = `${at + 1} of ${SONGS}: ${song.name} – ${song.artist}`;
-  await audio.play();
-};
-const fail = (error: unknown): void => {
-  // A new song that takes the place of one that is loading is not a problem.
-  if (!running || (error instanceof DOMException && error.name === "AbortError")) return;
-  if (way === "direct") {
-    note("error", at, `direct: ${messageOf(error)}`);
-    way = "file";
-    playSong().catch(fail);
-    return;
-  }
-  note("error", at, `file: ${messageOf(error)}`);
-  finish();
-};
 const finish = (): void => {
   running = false;
-  quit.abort();
-  audio.pause();
+  player?.stop();
+  player = undefined;
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
   showButtons();
   showResult();
 };
-const nextSong = (): void => {
-  at += 1;
-  if (at < songs.length) {
-    playSong().catch(fail);
-    return;
-  }
-  note("done");
+const fail = (error: unknown): void => {
+  // A song that takes the place of one that is loading is not a problem.
+  if (!running || (error instanceof DOMException && error.name === "AbortError")) return;
+  note("error", at, messageOf(error));
   finish();
 };
-
-audio.addEventListener("loadedmetadata", () => {
-  const { duration } = audio;
-  if (kind === "quick" && Number.isFinite(duration) && duration > QUICK_SECONDS) {
-    audio.currentTime = duration - QUICK_SECONDS;
-  }
-});
-audio.addEventListener("playing", () => {
-  if (!running) return;
-  note("playing", at);
-  const next = songs[at + 1];
-  if (way === "file" && session && next) void fileOf(session, next).catch(() => {});
-});
-audio.addEventListener("pause", () => {
-  if (running && !audio.ended) note("pause", at);
-});
-audio.addEventListener("ended", () => {
-  if (!running) return;
-  note("ended", at);
-  nextSong();
-});
-if ("mediaSession" in navigator) {
-  navigator.mediaSession.setActionHandler("play", () => void audio.play().catch(fail));
-  navigator.mediaSession.setActionHandler("pause", () => audio.pause());
-  navigator.mediaSession.setActionHandler("nexttrack", () => {
-    if (!running) return;
-    note("next", at);
-    nextSong();
+const act = (what: "pause" | "playing" | "next", work: (now: Player) => unknown) => (): void => {
+  if (!running || !player) return;
+  note(what, at, "on the lock screen");
+  work(player);
+};
+/** Set again for each song, since some phones forget the buttons. */
+const showOnLockScreen = (song: Song): void => {
+  if (!("mediaSession" in navigator)) return;
+  const { mediaSession } = navigator;
+  mediaSession.metadata = new MediaMetadata({
+    title: song.name,
+    artist: song.artist,
+    album: `Song ${at + 1} of ${SONGS}`,
+    artwork: [
+      {
+        src: new URL("icon-512.png", document.baseURI).href,
+        sizes: "512x512",
+        type: "image/png",
+      },
+    ],
   });
-}
+  mediaSession.playbackState = "playing";
+  mediaSession.setActionHandler(
+    "play",
+    act("playing", (now) => {
+      mediaSession.playbackState = "playing";
+      now.play().catch(fail);
+    }),
+  );
+  mediaSession.setActionHandler(
+    "pause",
+    act("pause", (now) => {
+      mediaSession.playbackState = "paused";
+      now.pause();
+    }),
+  );
+  mediaSession.setActionHandler(
+    "nexttrack",
+    act("next", (now) => now.next()),
+  );
+  // Only so that phones show the usual three buttons.
+  mediaSession.setActionHandler("previoustrack", () => {});
+};
+const showSong = (ready: boolean): void => {
+  const song = songs[at];
+  if (!song) return;
+  const last = at + 1 >= songs.length;
+  const more = last ? "" : ready ? " The next song is loaded." : " Loading the next song…";
+  find("#playing").textContent = `${at + 1} of ${SONGS}: ${song.name} – ${song.artist}.${more}`;
+};
 
 // --- The page ---
 
 const showButtons = (): void => {
+  find("#way").toggleAttribute("disabled", running);
   find("#quick").hidden = running;
   find("#full").hidden = running;
   find("#stop").hidden = !running;
   if (!running) find("#playing").textContent = "";
 };
-const begin = async (chosen: typeof kind): Promise<void> => {
+const begin = async (kind: Run["kind"]): Promise<void> => {
   problem.hidden = true;
-  if (!session) return;
+  if (!session || running) return;
+  running = true;
+  showButtons();
+  find("#playing").textContent = "Loading the first song…";
   try {
     const { songs: drawn } = await jellyfin.drawSongs(session, 4 * SONGS);
     songs = drawn.filter(({ seconds }) => seconds > 60 && seconds < 480).slice(0, SONGS);
     if (songs.length < SONGS) throw new Error("There are not enough songs of a usual length.");
   } catch (error) {
+    running = false;
+    showButtons();
     tell(error);
     return;
   }
-  kind = chosen;
-  way = "direct";
-  installed = matchMedia("(display-mode: standalone)").matches;
-  entries = [];
+  const way = find<HTMLElement & { value: Way }>("#way").value;
+  const installed = matchMedia("(display-mode: standalone)").matches;
+  runs = [...runs.slice(1 - KEPT), { kind, way, installed, entries: [] }];
   at = 0;
-  ahead = undefined;
-  quit = new AbortController();
-  running = true;
   note("begin");
-  showButtons();
-  playSong().catch(fail);
+  player = (way === "stream" ? oneStream : twoPlayers)({
+    session,
+    songs,
+    ...(kind === "quick" && { last: QUICK_SECONDS }),
+    onSong: (song) => {
+      at = song;
+      note("playing", at);
+      showOnLockScreen(songs[at] as Song);
+      showSong(false);
+    },
+    onReady: (song) => {
+      note("loaded", song);
+      showSong(true);
+    },
+    onSilence: (song) => note("ended", song),
+    onResumed: (song) => note("resumed", song),
+    onDone: () => {
+      note("done");
+      finish();
+    },
+    onError: fail,
+  });
+  player.play().catch(fail);
 };
 find("#quick").addEventListener("click", () => void begin("quick"));
 find("#full").addEventListener("click", () => void begin("full"));
@@ -269,12 +286,11 @@ onSubmit("#lidarr", async (data) => {
   find("#lidarr-result").textContent = `It works: Lidarr has ${artists.length} artists.`;
 });
 
-// What is left from a test before, which matters most when Chrome closed the page during it.
+// What is left from tests before, which matters most when Chrome closed the page during one.
 try {
-  const saved = localStorage.getItem(SAVED);
-  if (saved) ({ entries, installed, way, kind } = JSON.parse(saved) as never);
+  runs = [...runsIn(JSON.parse(localStorage.getItem(SAVED) ?? "[]"))];
 } catch {
-  entries = [];
+  runs = [];
 }
 showResult();
 void navigator.serviceWorker?.register("./sw.js", { scope: "./" }).catch(console.warn);
