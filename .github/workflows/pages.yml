@@ -1,10 +1,10 @@
-# Checks the code, and puts the phone test on GitHub Pages, at /finsong/test/.
-# It runs on the branch `trial`, until there is an app to publish from `main`.
+# Checks the code, and puts the app on GitHub Pages, at /finsong/, with the phone test at
+# /finsong/test/. It runs on the branch `app`, until the app is merged into `main`.
 name: Pages
 
 on:
   push:
-    branches: [trial]
+    branches: [app]
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
-      - run: npm run phone:build
+      - run: npm run pages:build
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}test/
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5

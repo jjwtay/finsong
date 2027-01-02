@@ -10,6 +10,8 @@ Finsong plays endless stations from a Jellyfin music library, as a static websit
 
 **Checks:** `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm run build`. After another model is chosen, `node trial/tests/make-check.ts` writes the known result that graphics cards are checked against, and `src/stations/check-vector.json` needs the same.
 
+**The website:** a push to the branch `app` puts the app on GitHub Pages (`.github/workflows/pages.yml`), so each push there is also a release to everyone who uses it. Do not push to `trial` any more: its older workflow would put only the phone test there.
+
 **The player must never be silent between songs,** or Android stops the page when the phone is locked. See "The player" in the plan before changing `src/core/player.ts`.
 
 ## Working Rules

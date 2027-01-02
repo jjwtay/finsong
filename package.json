@@ -17,7 +17,8 @@
     "phone": "vite phone --port 5182 --strictPort",
     "phone:build": "vite build phone",
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "pages:build": "vite build --outDir dist/pages --emptyOutDir && vite build phone"
   },
   "dependencies": {
     "@fontsource-variable/roboto-flex": "^6.0.2",

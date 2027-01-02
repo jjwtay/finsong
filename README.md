@@ -8,18 +8,18 @@ It is a website without a server of its own: the AI models run in your browser, 
 
 ## Use it
 
-With Node.js 24 or newer, on a computer in the same network as your Jellyfin:
+Open <https://jjwtay.github.io/finsong/> in Chrome, on Android or a computer in the same network as your Jellyfin. Allow it to reach devices in your network when Chrome asks, and sign in with the address of your Jellyfin.
+
+- **Type an artist, a genre, a decade or a mood,** or pick a song. Small mistakes in the name of an artist are fine.
+- **It gets to know your music while the page is open,** at about 2 seconds for each song. Artists and genres work from the start, and moods get better with every song.
+- **Everything stays in your browser.** Only your Jellyfin is asked, and Hugging Face for the AI models.
+
+**On your own computer,** with Node.js 24 or newer, it is then at <http://localhost:5183/>:
 
 ```sh
 npm ci
 npm run dev
 ```
-
-Open <http://localhost:5183/> in Chrome, and sign in with the address of your Jellyfin.
-
-- **Type an artist, a genre, a decade or a mood,** or pick a song. Small mistakes in the name of an artist are fine.
-- **It gets to know your music while the page is open,** at about 2 seconds for each song. Artists and genres work from the start, and moods get better with every song.
-- **Everything stays in your browser.** Only your Jellyfin is asked, and Hugging Face for the AI models.
 
 ## The trial
 
