@@ -1,6 +1,6 @@
 # Finsong: plan
 
-Written January 1, 2027. **Status: nothing is built yet.** Milestone 0 is a trial that decides whether and how to continue.
+Written January 1, 2027. **Status: the first version of stations is built (milestone 1),** and waits for a week of use at home.
 
 Endless radio stations from your own Jellyfin music, and later karaoke. The name is "fin", as in Jellyfin, and "song".
 
@@ -88,7 +88,14 @@ Each station learns by itself. Together, they are the taste that suggestions for
 
 ### The player
 
-One `<audio>` element that plays directly from Jellyfin, with the buttons on the lock screen. Nothing is put between them for stations, since that is what most often breaks in the background on iPhones. Jellyfin is told what plays, so that its play counts stay right.
+Two `<audio>` elements that take turns, with the buttons on the lock screen.
+
+- **It is never silent between songs.** In a silence, Android seems to put a page to sleep when the phone is locked: with one element that only loaded the next song after the last one, the music stopped there.
+- **The next two songs are in memory** before they are needed, and the next one starts half a second before the end.
+- **The first song of a station plays directly from Jellyfin,** so that it starts at once.
+- **When Jellyfin cannot be reached,** it plays what is in memory, and then says so. "Play" tries the same song again.
+
+Jellyfin is told what plays, so that its play counts stay right.
 
 ### What is stored, and backups
 
@@ -163,15 +170,19 @@ Throwaway code that answers what could stop the project. The limits are proposal
 - **The index takes 1.8 seconds for each song,** so about 15 hours for 30,000. Whole files were a bit faster than parts that Jellyfin converts. All 1,000 songs could be read.
 - **Not tried yet:** themes about a mood or an instrument, and starting from a song.
 
+**With a locked Android phone,** the first version of the test page stopped after one song. With songs loaded ahead it went on, and the lock screen shows the song and its buttons. Still to do: whole songs for a longer time.
+
 Only Android decides here. iPhones are tried too, and what fails there is written down as a known limit. If the matches are poor, compare the other CLAP models, then add tags and lyrics with EmbeddingGemma, before giving up.
 
 ### 1. Stations
 
-Login, index, stations from a song or theme, the endless player, thumbs and skips. **Done when** it is used at home for a week instead of Jellyfin's own player.
+Login, index, stations from a song, an artist or a theme, the endless player, thumbs and skips. Also the index as a file, so that it is only made once. **Done when** it is used at home for a week instead of Jellyfin's own player.
+
+**Built, and tested with a pretend Jellyfin** of 30,000 songs. How much genres, years, thumbs and skips count (`src/stations/station.ts`) is a first guess, to change after that week.
 
 ### 2. Phones
 
-Installing, copying the index, backups and the reminder. **Done when** a phone plays stations without a computer that is on.
+Installing, backups and the reminder, and opening the index file on a phone. **Done when** a phone plays stations without a computer that is on.
 
 ### 3. New artists
 

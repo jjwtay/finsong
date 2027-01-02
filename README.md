@@ -4,18 +4,30 @@ Endless radio stations from your own [Jellyfin](https://jellyfin.org/) music. Ty
 
 It is a website without a server of its own: the AI models run in your browser, and your data stays on your devices.
 
-**Status:** a trial, to hear if the matches are good. See [PLAN.md](PLAN.md).
+**Status:** a first version, for use at home. See [PLAN.md](PLAN.md).
 
-## The trial
+## Use it
 
 With Node.js 24 or newer, on a computer in the same network as your Jellyfin:
 
 ```sh
 npm ci
+npm run dev
+```
+
+Open <http://localhost:5183/> in Chrome, and sign in with the address of your Jellyfin.
+
+- **Type an artist, a genre, a decade or a mood,** or pick a song. Small mistakes in the name of an artist are fine.
+- **It gets to know your music while the page is open,** at about 2 seconds for each song. Artists and genres work from the start, and moods get better with every song.
+- **Everything stays in your browser.** Only your Jellyfin is asked, and Hugging Face for the AI models.
+
+## The trial
+
+```sh
 npm run trial
 ```
 
-Open <http://localhost:5180/> in Chrome and sign in. The page listens to 1,000 songs of your library, and then you try themes and songs, and say what fits. Everything stays in your browser, except what you save as a file.
+It tests how good the matches are. Open <http://localhost:5180/> in Chrome and sign in. The page listens to 1,000 songs of your library, and then you try themes and songs, and say what fits. Everything stays in your browser, except what you save as a file.
 
 ## The phone test
 

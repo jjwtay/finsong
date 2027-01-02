@@ -15,11 +15,15 @@
     "draft": "vite draft --port 5181 --strictPort",
     "draft:build": "vite build draft",
     "phone": "vite phone --port 5182 --strictPort",
-    "phone:build": "vite build phone"
+    "phone:build": "vite build phone",
+    "dev": "vite",
+    "build": "vite build"
   },
   "dependencies": {
+    "@fontsource-variable/roboto-flex": "^6.0.2",
     "@huggingface/transformers": "^4.4.0",
-    "cuttle-ui": "^0.5.0"
+    "cuttle-ui": "^0.5.0",
+    "lit": "^3.3.3"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

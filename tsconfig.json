@@ -17,5 +17,5 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["trial", "phone"]
+  "include": ["src", "tests", "trial", "phone", "vite.config.ts"]
 }

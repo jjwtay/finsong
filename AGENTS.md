@@ -2,11 +2,15 @@
 
 Finsong plays endless stations from a Jellyfin music library, as a static website. [PLAN.md](PLAN.md) has the scope, the facts that were checked, the milestones and the decisions. Read it first.
 
-**Status:** milestone 0, the trial, has started. `trial/` has a page that tests how good the matches are and how long the index takes. It is throwaway code: nothing in it is a decision for the app.
+**Status:** the app is in `src/`, with the first version of stations (milestone 1). `src/core/` has what stations and karaoke share, `src/stations/` the index and the choice of songs, and `src/app/` the pages. `src/app/app.ts` does everything without knowing how it looks.
+
+**From milestone 0:** `trial/` tested how good the matches are, and `phone/` if music goes on while a phone is locked. Both are throwaway code, and the app does not use them.
 
 **The look:** `draft/` is a clickable draft with made-up songs (`npm run draft`), and the maintainer likes its layout and colors. The app follows it, but not its code.
 
-**Checks:** `npm test`, `npm run typecheck`, `npm run lint` and `npm run format:check`. After another model is chosen, `node trial/tests/make-check.ts` writes the known result that graphics cards are checked against.
+**Checks:** `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm run build`. After another model is chosen, `node trial/tests/make-check.ts` writes the known result that graphics cards are checked against, and `src/stations/check-vector.json` needs the same.
+
+**The player must never be silent between songs,** or Android stops the page when the phone is locked. See "The player" in the plan before changing `src/core/player.ts`.
 
 ## Working Rules
 
