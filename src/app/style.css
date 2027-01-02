@@ -413,6 +413,10 @@ h3 {
 cuttle-alert cuttle-button {
   white-space: nowrap;
 }
+cuttle-alert ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
 cuttle-alert .buttons {
   display: flex;
   flex-wrap: wrap;
