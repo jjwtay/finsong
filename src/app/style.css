@@ -413,6 +413,12 @@ h3 {
 cuttle-alert cuttle-button {
   white-space: nowrap;
 }
+cuttle-alert .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
 
 /* Signing in */
 .sign-in {

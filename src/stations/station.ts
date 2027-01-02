@@ -20,11 +20,15 @@ export type Start =
     };
 export interface Station {
   readonly id: string;
+  /** Its ids on other devices, where it was made too. */
+  readonly also?: readonly string[];
   readonly name: string;
   readonly start: Start;
   /** The song whose cover the station shows. */
   readonly face?: string;
   readonly playedAt: number;
+  /** When the listener last changed its name or how it chooses. */
+  readonly changedAt?: number;
 }
 
 export type What = "play" | "up" | "down" | "none" | "skip" | "end";

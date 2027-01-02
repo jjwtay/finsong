@@ -103,7 +103,7 @@ Everything is in IndexedDB: the login, the index, stations, thumbs and settings.
 
 - **Where the browser can write files,** the app saves a backup to a chosen folder by itself.
 - **Elsewhere, such as on iPhones, it reminds:** "It may be time for a backup", after about 50 new thumbs. A tap opens the share sheet.
-- **A backup has the stations and thumbs,** and never the login or keys. The index is a file of its own, since it is larger and seldom changes.
+- **A backup is one file with the stations, the thumbs and the index,** and never the login or keys. Opening it only adds what is missing, so devices can swap files in any order.
 - **Sync, later:** thumbs are small enough for the display preferences of a Jellyfin user. They are saved as single events, so two devices can be merged.
 
 ### Safety
@@ -182,7 +182,7 @@ Login, index, stations from a song, an artist or a theme, the endless player, th
 
 ### 2. Phones
 
-Installing, backups and the reminder, and opening the index file on a phone. **Done when** a phone plays stations without a computer that is on.
+Installing, backups and the reminder, and opening a computer's backup on a phone. **Done when** a phone plays stations without a computer that is on.
 
 ### 3. New artists
 

@@ -1,20 +1,23 @@
 /** Everything that the app does, without how it looks. The pages read it, and call it. */
 import * as jellyfin from "../core/jellyfin.ts";
 import type { Session } from "../core/jellyfin.ts";
+import type { Folder } from "../core/folder.ts";
 import { Library } from "../core/library.ts";
 import { showOnLockScreen, showStateOnLockScreen } from "../core/lockscreen.ts";
 import { isOffline, NotNow } from "../core/offline.ts";
 import { Player } from "../core/player.ts";
 import type { Song } from "../core/song.ts";
 import { openStore, type Store } from "../core/store.ts";
+import { fromFile, toFile } from "../stations/backup.ts";
 import { type Download, loadSound, ofText, whenDownloading } from "../stations/clap.ts";
-import { fromFile, toFile } from "../stations/file.ts";
 import { hear } from "../stations/hear.ts";
 import { Listener } from "../stations/listener.ts";
+import { idsOf, inOrder, type Kept, merge } from "../stations/merge.ts";
 import { type Entry, Radio } from "../stations/radio.ts";
 import type { Happened, Start, Station, What } from "../stations/station.ts";
 import { countGenres, type GenreWords, understand } from "../stations/understand.ts";
 import { Sounds } from "../stations/vectors.ts";
+import { Backups, type Counts, type Noted } from "./backups.ts";
 import { type Cover, drawnAccent, drawnCover, loadCover } from "./covers.ts";
 
 type Name = "state" | "sounds" | "events" | "stations" | "failed";
@@ -31,6 +34,12 @@ interface Last {
     readonly why: string;
     readonly by: Entry["by"];
   }[];
+}
+/** What was new in a file. */
+export interface Added {
+  readonly stations: number;
+  readonly thumbs: number;
+  readonly songs: number;
 }
 export interface Tell {
   /** Something that is shown has changed. */
@@ -73,6 +82,7 @@ export class App {
   #login: Store<"state"> | undefined;
   #store: Store<Name> | undefined;
   #events: Happened[] = [];
+  #removed: ReadonlyMap<string, number> = new Map();
   #mark = "";
   #checkedAt = 0;
   #stale = new Set<string>();
@@ -105,6 +115,7 @@ export class App {
   readonly radio: Radio;
   readonly player: Player;
   listener: Listener;
+  backups: Backups | undefined;
 
   constructor(tell: Tell) {
     this.#tell = tell;
@@ -165,6 +176,8 @@ export class App {
     this.#report("stop");
     this.player.stop();
     this.listener.stop();
+    this.backups?.close();
+    this.backups = undefined;
     this.#request++;
     this.making = undefined;
     await this.#login?.remove("state", ["session"]);
@@ -175,21 +188,26 @@ export class App {
   }
   async #enter(session: Session): Promise<void> {
     const store = await openStore<Name>(`finsong-${session.serverId}`, NAMES);
-    const [saved, sounds, events, stations, failed, last, listening] = await Promise.all([
-      store.get<{ mark: string; songs: readonly Song[] }>("state", "library"),
-      store.all<Int8Array>("sounds"),
-      store.all<Happened>("events"),
-      store.all<Station>("stations"),
-      store.all<string>("failed"),
-      store.get<Last>("state", "last"),
-      store.get<boolean>("state", "listening"),
-    ]);
+    const [saved, sounds, events, stations, failed, last, listening, removed, folder, noted] =
+      await Promise.all([
+        store.get<{ mark: string; songs: readonly Song[] }>("state", "library"),
+        store.all<Int8Array>("sounds"),
+        store.all<Happened>("events"),
+        store.all<Station>("stations"),
+        store.all<string>("failed"),
+        store.get<Last>("state", "last"),
+        store.get<boolean>("state", "listening"),
+        store.get<ReadonlyMap<string, number>>("state", "removed"),
+        store.get<Folder>("state", "folder"),
+        store.get<Noted>("state", "backup"),
+      ]);
     this.#store = store;
     this.session = session;
     this.sounds = new Sounds();
     this.sounds.reserve(sounds.size);
     for (const [id, packed] of sounds) this.sounds.add(id, packed);
-    this.#events = [...events.values()].toSorted((a, b) => a.at - b.at);
+    this.#events = [...inOrder(events.values())];
+    this.#removed = removed ?? new Map();
     this.stations = [...stations.values()].toSorted((a, b) => b.playedAt - a.playedAt);
     this.failed = failed.size;
     this.started = false;
@@ -200,14 +218,17 @@ export class App {
     this.libraryProblem = undefined;
     this.#songs = Promise.withResolvers<void>();
     this.listener = this.#makeListener();
+    this.backups?.close();
+    this.backups = this.#makeBackups(session, store, folder, noted);
     this.#setLibrary(saved?.songs ?? [], new Set(failed.keys()));
     if (last) this.#restore(last);
     this.status = "ready";
     if (listening ?? !isPhone()) this.listener.start();
     void this.checkLibrary();
+    void this.backups.tick();
   }
   #restore({ station: id, song, why, queue }: Last): void {
-    const station = this.stations.find((one) => one.id === id);
+    const station = this.#stationOf(id);
     const current = this.library.get(song);
     if (!station || !current) return;
     const entries = queue.flatMap((one) => {
@@ -326,27 +347,114 @@ export class App {
     this.failed = 0;
     this.#setLibrary(this.library.songs, new Set());
   }
-  indexFile(): Blob {
-    return toFile(this.sounds, this.session?.serverId ?? "");
+
+  // --- Backups ---
+
+  get #kept(): Kept {
+    return { stations: this.stations, removed: this.#removed, events: this.#events };
   }
-  /** Adds what is in a file to the index, and says how many songs were new. */
-  async openIndexFile(file: Blob): Promise<number> {
+  #counts(): Counts {
+    const thumbs = this.#events.filter(({ what }) => what === "up" || what === "down").length;
+    return { thumbs, events: this.#events.length, songs: this.sounds.size };
+  }
+  #makeBackups(session: Session, store: Store<Name>, folder?: Folder, noted?: Noted): Backups {
+    return new Backups({
+      // Two servers can share a folder.
+      name: `finsong-backup-${session.serverId.slice(0, 8)}.finsong`,
+      folder,
+      noted,
+      counts: () => this.#counts(),
+      make: () => this.backupFile(),
+      add: async (file) => this.#add(file),
+      keep: (what) => {
+        const entry = "noted" in what ? ["backup", what.noted] : ["folder", what.folder];
+        store.put("state", [entry as [string, unknown]]).catch((error: unknown) => {
+          console.warn("It is not remembered for the next visit.", error);
+        });
+      },
+      changed: () => this.#tell.changed(),
+    });
+  }
+  backupFile(): Blob {
+    return toFile(this.#kept, this.sounds, this.session?.serverId ?? "");
+  }
+  /** Adds what is in a file to what is here, and says what was new. */
+  async openBackup(file: Blob): Promise<Added> {
+    const before = this.#counts();
+    const added = await this.#add(file);
+    this.backups?.opened(before);
+    return added;
+  }
+  async #add(file: Blob): Promise<Added> {
+    const { session } = this;
+    const theirs = await fromFile(file, session?.serverId ?? "");
     const store = this.#store;
-    if (!store) return 0;
-    const known = await fromFile(file, this.session?.serverId ?? "");
-    const added = [...known].filter(([id]) => !this.sounds.has(id));
-    this.sounds.reserve(this.sounds.size + added.length);
-    for (const [id, packed] of added) this.sounds.add(id, packed);
-    await store.put("sounds", added);
+    if (!session || this.session !== session || !store) throw new jellyfin.SignedOut();
+
+    const before = this.#kept;
+    const playing = this.started ? this.radio.station?.id : undefined;
+    const after = merge(
+      {
+        ...before,
+        // What plays now was not deleted elsewhere after that.
+        stations: before.stations.map((station) =>
+          station.id === playing ? { ...station, playedAt: Date.now() } : station,
+        ),
+      },
+      theirs,
+    );
+    const knownEvents = new Map(before.events.map((event) => [event.id, event]));
+    const newEvents = after.events.filter((event) => knownEvents.get(event.id) !== event);
+    const knownIds = new Set(before.stations.flatMap(idsOf));
+    const left = new Set(after.stations.map(({ id }) => id));
+    // A song whose file has changed has to be listened to again.
+    const sounds = [...theirs.sounds].filter(
+      ([id]) => !this.sounds.has(id) && !this.#stale.has(id),
+    );
+
+    this.#events = [...after.events];
+    this.#removed = after.removed;
+    this.stations = after.stations;
+    const current = this.radio.station && this.#stationOf(this.radio.station.id);
+    if (current) this.radio.station = current;
+    this.sounds.reserve(this.sounds.size + sounds.length);
+    for (const [id, packed] of sounds) this.sounds.add(id, packed);
+
+    await store.put(
+      "stations",
+      after.stations.map((station) => [station.id, station]),
+    );
+    await store.put(
+      "events",
+      newEvents.map((event) => [event.id, event]),
+    );
+    await store.remove(
+      "stations",
+      before.stations.flatMap(({ id }) => (left.has(id) ? [] : [id])),
+    );
+    // Another one may have been deleted meanwhile.
+    await store.put("state", [["removed", this.#removed]]);
+    await store.put("sounds", sounds);
     await store.remove(
       "failed",
-      added.map(([id]) => id),
+      sounds.map(([id]) => id),
     );
-    const failed = new Set((await store.all("failed")).keys());
-    this.failed = failed.size;
-    this.#setLibrary(this.library.songs, failed);
-    this.#learned();
-    return added.length;
+    if (this.#store !== store) throw new jellyfin.SignedOut();
+    if (sounds.length) {
+      const failed = new Set((await store.all("failed")).keys());
+      this.failed = failed.size;
+      this.#setLibrary(this.library.songs, failed);
+    }
+    if (newEvents.length || sounds.length) this.#learned();
+    this.#keepPlace();
+    this.#tell.changed();
+    return {
+      stations: after.stations.filter((one) => !idsOf(one).some((id) => knownIds.has(id))).length,
+      thumbs: newEvents.filter(
+        ({ id, what }) => !knownEvents.has(id) && (what === "up" || what === "down"),
+      ).length,
+      songs: sounds.length,
+    };
   }
 
   // --- Stations ---
@@ -454,19 +562,28 @@ export class App {
     await this.#play(last && last.song === current?.id ? last.seconds : 0);
   }
   rename(station: Station, name: string): void {
-    if (name.trim()) this.#change({ ...station, name: name.trim() });
+    if (name.trim()) this.#change({ ...station, name: name.trim(), changedAt: Date.now() });
   }
   /** Whether only the sound counts, and not genres and years. */
   setSoundOnly(station: Station, soundOnly: boolean): void {
     if (station.start.kind !== "words") return;
-    this.#change({ ...station, start: { ...station.start, soundOnly } });
+    const start = { ...station.start, soundOnly };
+    this.#change({ ...station, start, changedAt: Date.now() });
     this.#learned();
   }
   remove(station: Station): void {
     this.stations = this.stations.filter(({ id }) => id !== station.id);
     void this.#store?.remove("stations", [station.id]);
+    const now = Date.now();
+    this.#setRemoved([...this.#removed, ...idsOf(station).map((id) => [id, now] as const)]);
     this.#tell.changed();
-    this.#tell.say(`${station.name} is gone`, { undo: () => this.#change(station) });
+    this.#tell.say(`${station.name} is gone`, {
+      undo: () => {
+        const ids = new Set(idsOf(station));
+        this.#setRemoved([...this.#removed].filter(([id]) => !ids.has(id)));
+        this.#change({ ...station, changedAt: Date.now() });
+      },
+    });
   }
   likes(station: Station): number {
     const liked = new Set<string>();
@@ -476,6 +593,14 @@ export class App {
       else if (what === "down" || what === "none") liked.delete(song);
     }
     return liked.size;
+  }
+  #stationOf(id: string): Station | undefined {
+    return this.stations.find((station) => idsOf(station).includes(id));
+  }
+  #setRemoved(removed: Iterable<readonly [string, number]>): void {
+    this.#removed = new Map(removed);
+    void this.#store?.put("state", [["removed", this.#removed]]);
+    this.backups?.touch();
   }
   /** Saves a station, and keeps what plays up to date with it. */
   #change(station: Station): void {

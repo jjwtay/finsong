@@ -1,9 +1,9 @@
-/** Settings: the index, its file, and the login. */
-import { toast } from "cuttle-ui/toast.js";
+/** Settings: the index, backups, and the login. */
 import { html, nothing, type TemplateResult } from "lit";
 
 import { type App, isPhone } from "./app.ts";
-import { count, megabytes } from "./listen.ts";
+import { backupCard } from "./backup-card.ts";
+import { count, megabytes } from "./text.ts";
 
 const timeText = (seconds: number): string => {
   const hours = seconds / 3600;
@@ -17,7 +17,7 @@ const state = ({ listener, downloads, reading, library }: App): string => {
   if (!listener.left) return "All done. New songs are added by themselves.";
   if (!listener.running) {
     return isPhone()
-      ? "Paused. A phone is slow at this, so better use a computer, and its index file."
+      ? "Paused. A phone is slow at this, so better use a computer, and open its backup here."
       : "Paused";
   }
   const download = downloads.sound;
@@ -28,28 +28,6 @@ const state = ({ listener, downloads, reading, library }: App): string => {
   return pace
     ? `${timeText(pace * listener.left)}. You can play music meanwhile, and keep this page open.`
     : "Just started. You can play music meanwhile, and keep this page open.";
-};
-
-const save = (app: App): void => {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(app.indexFile());
-  link.download = `finsong-index-${new Date().toISOString().slice(0, 10)}.finsong`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-};
-const openFile = (app: App): void => {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.addEventListener("change", () => {
-    const [file] = input.files ?? [];
-    if (!file) return;
-    app.openIndexFile(file).then(
-      (songs) => toast(`${count(songs)} songs were added to the index.`, { intent: "success" }),
-      (error: unknown) =>
-        toast(error instanceof Error ? error.message : String(error), { intent: "danger" }),
-    );
-  });
-  input.click();
 };
 
 export const settingsPage = (app: App): TemplateResult => {
@@ -85,23 +63,7 @@ export const settingsPage = (app: App): TemplateResult => {
             : nothing
         }
       </cuttle-card>
-      <cuttle-card>
-        <h3 slot="title">The index as a file</h3>
-        <span slot="description"
-          >What Finsong heard in your songs. Save it here, and open it on your phone, so that it
-          does not have to listen again.</span
-        >
-        <cuttle-button
-          slot="actions"
-          variant="outline"
-          ?disabled=${!app.sounds.size}
-          @click=${() => save(app)}
-          >Save</cuttle-button
-        >
-        <cuttle-button slot="actions" variant="outline" @click=${() => openFile(app)}
-          >Open</cuttle-button
-        >
-      </cuttle-card>
+      ${backupCard(app)}
       <cuttle-card>
         <h3 slot="title">Jellyfin</h3>
         <span slot="description">${session?.userName} at ${session?.address}</span>

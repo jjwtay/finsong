@@ -6,7 +6,9 @@ import type { Song } from "../core/song.ts";
 import { type Station, yearsText } from "../stations/station.ts";
 import { artistIn } from "../stations/understand.ts";
 import { type App, FEW_SONGS } from "./app.ts";
+import { backupReminder } from "./backup-card.ts";
 import { icon } from "./icons.ts";
+import { count, megabytes } from "./text.ts";
 
 export interface Page {
   readonly app: App;
@@ -14,9 +16,6 @@ export interface Page {
   /** Shows what is playing. */
   readonly open: () => void;
 }
-
-export const megabytes = (bytes: number): string => (bytes / 1e6).toFixed(0);
-export const count = (songs: number): string => songs.toLocaleString("en-US");
 
 /** What a station starts from, in words. */
 export const about = ({ start }: Station): string => {
@@ -193,7 +192,7 @@ const status = (app: App): TemplateResult => {
       ${
         listener.running
           ? `Finsong is getting to know your music: ${count(sounds.size)} songs so far. Artists and genres work already, and moods get better with every song.`
-          : `Finsong knows ${count(sounds.size)} of your songs here. Artists and genres work already. For moods, go to Settings, and open the index file from your computer or let it listen here.`
+          : `Finsong knows ${count(sounds.size)} of your songs here. Artists and genres work already. For moods, go to Settings, and open a backup from your computer or let it listen here.`
       }
     </p>`;
   }
@@ -285,7 +284,7 @@ export const listenPage = (page: Page): TemplateResult => {
   return html`<h1>What do you want to hear?</h1>
     ${search(page)}
     ${app.making || app.libraryProblem || !app.library.songs.length ? nothing : status(app)}
-    ${goOn(page)}
+    ${backupReminder(app)} ${goOn(page)}
     ${
       shown.length
         ? html`<h2>Your stations</h2>

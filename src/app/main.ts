@@ -162,6 +162,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 setInterval(() => void app.checkLibrary(), 10 * 60_000);
+setInterval(() => void app.backups?.tick(), 60_000);
 
 await app.open();
 follow();
