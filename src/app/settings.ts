@@ -11,16 +11,17 @@ const timeText = (seconds: number): string => {
   const minutes = Math.round(seconds / 60);
   return minutes > 1 ? `About ${minutes} minutes to go` : "Almost done";
 };
-const state = ({ listener, download, reading, library }: App): string => {
+const state = ({ listener, downloads, reading, library }: App): string => {
   if (reading && !library.songs.length) return "Reading the list of songs…";
-  if (listener.offline) return "Jellyfin does not answer. It tries again by itself.";
+  if (listener.problem) return `${listener.problem} It tries again by itself.`;
   if (!listener.left) return "All done. New songs are added by themselves.";
   if (!listener.running) {
     return isPhone()
       ? "Paused. A phone is slow at this, so better use a computer, and its index file."
       : "Paused";
   }
-  if (download?.half === "sound") {
+  const download = downloads.sound;
+  if (download) {
     return `Getting the model: ${megabytes(download.loaded)} of ${megabytes(download.total)} MB`;
   }
   const { pace } = listener;

@@ -30,13 +30,21 @@ export const about = ({ start }: Station): string => {
 };
 
 let typed = "";
+/** What was started from the list, which is closed then. */
+let chosen = "";
 
 const startText = async ({ app, open, changed }: Page, text: string): Promise<void> => {
   if (!text.trim()) return;
+  // The words stay where they are until the station plays, and only the list closes.
+  typed = text;
+  chosen = text;
+  changed();
+  const before = app.radio.current;
+  await app.startWords(text);
+  if (chosen !== text || app.making || app.radio.current === before) return;
   typed = "";
   changed();
-  await app.startWords(text);
-  if (app.started && !app.making) open();
+  open();
 };
 const startSong = (page: Page, song: Song): void => {
   typed = "";
@@ -47,7 +55,7 @@ const startSong = (page: Page, song: Song): void => {
 const found = (page: Page): TemplateResult | typeof nothing => {
   const { app } = page;
   const text = typed.trim();
-  if (text.length < 2) return nothing;
+  if (text.length < 2 || typed === chosen) return nothing;
   const artist = artistIn(text, app.library.artists);
   const songs = app.library.find(text, artist ? 3 : 4);
   const [face] = artist ? app.library.songsOf(artist.id) : [];
@@ -120,60 +128,65 @@ const search = (page: Page): TemplateResult => {
           .value=${typed}
           @input=${({ target }: Event) => {
             typed = (target as HTMLInputElement).value;
+            chosen = "";
             changed();
           }}
           >${icon("search", "start")}</cuttle-text-field
         >
-        <cuttle-button
-          type="submit"
-          intent="primary"
-          size="large"
-          ?disabled=${!app.library.songs.length}
+        <cuttle-button type="submit" intent="primary" size="large"
           >${icon("play", "start")}Play</cuttle-button
         >
       </form>
       ${found(page)}
     </div>
+    ${app.making || app.libraryProblem || !app.library.songs.length ? status(app) : nothing}
     <div class="ideas">
       ${ideasOf.ideas.map(
         (idea) =>
-          html`<cuttle-button
-            size="small"
-            variant="outline"
-            ?disabled=${!app.library.songs.length}
-            @click=${() => startText(page, idea)}
+          html`<cuttle-button size="small" variant="outline" @click=${() => startText(page, idea)}
             >${idea}</cuttle-button
           >`,
       )}
     </div>`;
 };
 
+const waiting = (text: string, done?: number, total?: number): TemplateResult =>
+  html`<div class="status" role="status">
+    <span>${text}</span>
+    <cuttle-progress
+      label="Getting ready"
+      .value=${total ? (100 * (done ?? 0)) / total : null}
+    ></cuttle-progress>
+  </div>`;
+
 /** What the app is busy with, when somebody has to wait for it. */
-const status = ({ reading, making, download, library, listener, sounds }: App): TemplateResult => {
-  if (making) {
-    const text =
-      download?.half === "text"
-        ? `Getting the model that understands words: ${megabytes(download.loaded)} of ${megabytes(download.total)} MB. Only the first time.`
-        : `Thinking about “${making}”…`;
-    return html`<div class="status" role="status">
-      <span>${text}</span>
-      <cuttle-progress
-        label="Getting ready"
-        .value=${download ? (100 * download.loaded) / download.total : null}
-      ></cuttle-progress>
-    </div>`;
+const status = (app: App): TemplateResult => {
+  const { reading, making, downloads, library, libraryProblem, listener, sounds } = app;
+  const after = making ? ` “${making}” starts right after.` : "";
+  if (libraryProblem) {
+    return html`<cuttle-alert intent="danger">
+      <span slot="title">Your songs could not be read</span>
+      ${libraryProblem}${after}
+      <cuttle-button
+        slot="end"
+        size="small"
+        variant="text"
+        @click=${() => app.checkLibrary({ now: true })}
+        >Try again</cuttle-button
+      >
+    </cuttle-alert>`;
   }
   if (reading && !library.songs.length) {
     const { done, total } = reading;
-    return html`<div class="status" role="status">
-      <span>
-        ${total ? `Reading your library: ${count(done)} of ${count(total)} songs` : "Reading your library…"}
-      </span>
-      <cuttle-progress
-        label="Reading your library"
-        .value=${total ? (100 * done) / total : null}
-      ></cuttle-progress>
-    </div>`;
+    const so = total ? `: ${count(done)} of ${count(total)} songs.` : ", which is only slow once.";
+    return waiting(`Reading your library${so}${after}`, done, total);
+  }
+  if (making) {
+    const { text } = downloads;
+    if (!text) return waiting(`Getting “${making}” ready…`);
+    const { loaded, total } = text;
+    const size = `${megabytes(loaded)} of ${megabytes(total)} MB, only the first time.`;
+    return waiting(`Downloading the part that understands words: ${size}${after}`, loaded, total);
   }
   if (library.songs.length && sounds.size < Math.min(FEW_SONGS, library.songs.length / 2)) {
     return html`<p class="status">
@@ -270,7 +283,9 @@ export const listenPage = (page: Page): TemplateResult => {
     ({ id }) => app.started || !app.radio.current || id !== app.radio.station?.id,
   );
   return html`<h1>What do you want to hear?</h1>
-    ${search(page)} ${status(app)} ${goOn(page)}
+    ${search(page)}
+    ${app.making || app.libraryProblem || !app.library.songs.length ? nothing : status(app)}
+    ${goOn(page)}
     ${
       shown.length
         ? html`<h2>Your stations</h2>

@@ -47,8 +47,13 @@ const go = (to: PageName): void => {
   location.hash = to;
   scrollTo(0, 0);
 };
+/** Lets the station fill the window. */
+const openLarge = (): void => {
+  location.hash = "playing";
+};
+/** On a wide screen, the station is always there at the side. */
 const openNow = (): void => {
-  if (!wide.matches) location.hash = "playing";
+  if (!wide.matches) openLarge();
 };
 const closeNow = (): void => {
   history.back();
@@ -90,9 +95,10 @@ let sheetOpen = false;
 const show = (): void => {
   const { body, documentElement } = document;
   const ready = app.status === "ready";
-  const open = nowOpen && !wide.matches && ready;
+  const large = nowOpen && ready;
+  const open = large && !wide.matches;
   body.classList.toggle("signed-out", !ready);
-  body.classList.toggle("now-open", open);
+  body.classList.toggle("now-open", large);
   if (app.cover) documentElement.style.setProperty("--accent", app.cover.accent);
   if (app.status === "opening") return;
   const content = !ready
@@ -125,7 +131,10 @@ const show = (): void => {
     </cuttle-tab-bar>`,
     find("#tabs"),
   );
-  render(nowPage({ ...shared, close: closeNow, wide: wide.matches }), find("#now"));
+  render(
+    nowPage({ ...shared, open: openLarge, close: closeNow, wide: wide.matches, large }),
+    find("#now"),
+  );
   render(miniPlayer(shared), find("#mini"));
   find("#mini").hidden = !app.started;
   const sheet = document.querySelector<HTMLElement & { show(): void; close(): void }>(
@@ -140,6 +149,10 @@ const show = (): void => {
 
 addEventListener("hashchange", follow);
 wide.addEventListener("change", changed);
+addEventListener("keydown", (event) => {
+  const inMenu = event.composedPath().some((one) => (one as Element).localName === "cuttle-menu");
+  if (event.key === "Escape" && nowOpen && wide.matches && !inMenu) closeNow();
+});
 addEventListener("pagehide", () => app.leaving());
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") app.leaving();

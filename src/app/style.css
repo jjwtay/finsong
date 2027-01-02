@@ -336,7 +336,7 @@ h3 {
     padding: 20px 24px 8px;
   }
   .player header {
-    grid-template-columns: minmax(0, 1fr) 48px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     text-align: left;
   }
   .art {
@@ -351,6 +351,58 @@ h3 {
   .panel-queue h3 {
     margin: 0 12px 4px;
     font-weight: 650;
+  }
+}
+/* The station fills a wide window */
+@media (min-width: 1000px) {
+  .now-open #app {
+    display: block;
+  }
+  .now-open #side,
+  .now-open #page {
+    display: none;
+  }
+  .now-open #now {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 30vw);
+    height: auto;
+  }
+  .now-open .player {
+    justify-content: center;
+    gap: 2.4vh;
+    max-width: 720px;
+    height: 100vh;
+    /* The name of the station is above the cover */
+    padding: 80px 40px 24px;
+  }
+  .now-open .player header {
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    width: calc(100vw - max(340px, 30vw) - 48px);
+  }
+  .now-open .art {
+    width: min(100%, 46vh, 100vh - 420px);
+  }
+  .now-open .about {
+    text-align: center;
+  }
+  .now-open .about h2 {
+    font-size: clamp(34px, 4vw, 54px);
+  }
+  .now-open .why {
+    justify-content: center;
+  }
+  .now-open .controls {
+    align-self: center;
+    width: min(100%, 460px);
+  }
+  .now-open .panel-queue {
+    padding: 28px 20px;
+    background: #0003;
   }
 }
 @media (prefers-reduced-motion: reduce) {

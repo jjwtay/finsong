@@ -121,6 +121,13 @@ const usualGenres = (songs: readonly Song[]): readonly string[] => {
   return [...counts].filter(([, count]) => count * 2 >= songs.length).map(([genre]) => genre);
 };
 
+/** Why a song fits by what Jellyfin knows about it. */
+const byFacts = (song: Song, genre: number, inYears: number): string | undefined => {
+  const name = genre > 0.5 ? capital(song.genres[0] ?? "") : "";
+  if (inYears === 1) return name ? `${name}, ${song.year}` : `From ${song.year}`;
+  return name || undefined;
+};
+
 /** Gives a function that says how well a song fits a station, and why. */
 export function fits(
   { start }: Station,
@@ -178,13 +185,6 @@ export function fits(
   };
   count(taste.liked, ARTIST);
   count(taste.disliked, -ARTIST);
-
-  /** Why a song fits by what Jellyfin knows about it. */
-  const byFacts = (song: Song, genre: number, inYears: number): string | undefined => {
-    const name = genre > 0.5 ? capital(song.genres[0] ?? "") : "";
-    if (inYears === 1) return name ? `${name}, ${song.year}` : `From ${song.year}`;
-    return name || undefined;
-  };
 
   return (song) => {
     const { id } = song;

@@ -1,5 +1,5 @@
 /** Goes through the library and has the model listen to each song, while the app is open. */
-import { isOffline } from "../core/offline.ts";
+import { isOffline, NotNow } from "../core/offline.ts";
 import type { Song } from "../core/song.ts";
 
 export interface Steps {
@@ -32,7 +32,7 @@ export class Listener {
   #rest: Song[] = [];
   #left = new Set<string>();
   #running = false;
-  #offline = false;
+  #problem: string | undefined;
   #turn = 0;
   #times: number[] = [];
   #quit = new AbortController();
@@ -44,9 +44,9 @@ export class Listener {
   get running(): boolean {
     return this.#running;
   }
-  /** Jellyfin does not answer. It tries again by itself. */
-  get offline(): boolean {
-    return this.#offline;
+  /** Why it waits, when something is missing. It tries again by itself. */
+  get problem(): string | undefined {
+    return this.#problem;
   }
   get left(): number {
     return this.#left.size;
@@ -119,7 +119,7 @@ export class Listener {
     return undefined;
   }
   #pump(): void {
-    while (this.#busy.size < AT_ONCE && !this.#offline && !this.#quit.signal.aborted) {
+    while (this.#busy.size < AT_ONCE && !this.#problem && !this.#quit.signal.aborted) {
       const job = this.#take();
       if (!job) return;
       const { song, promise } = job;
@@ -139,9 +139,9 @@ export class Listener {
       this.#times = [...this.#times, now()].slice(-MEASURED);
     } catch (error) {
       if (this.#quit.signal.aborted) throw error;
-      if (isOffline(error)) {
+      if (isOffline(error) || error instanceof NotNow) {
         this.#rest.unshift(song);
-        void this.#tryAgain();
+        void this.#tryAgain(error instanceof NotNow ? error.message : "Jellyfin does not answer.");
       } else {
         this.#left.delete(song.id);
         this.#steps.failed(song, error instanceof Error ? error.message : String(error));
@@ -151,14 +151,14 @@ export class Listener {
       this.#steps.changed();
     }
   }
-  async #tryAgain(): Promise<void> {
-    if (this.#offline) return;
-    this.#offline = true;
+  async #tryAgain(problem: string): Promise<void> {
+    if (this.#problem) return;
+    this.#problem = problem;
     this.#times = [];
     const wait =
       this.#steps.wait ?? ((time: number) => new Promise((resolve) => setTimeout(resolve, time)));
     await wait(TRY_AGAIN);
-    this.#offline = false;
+    this.#problem = undefined;
     this.#steps.changed();
     this.#pump();
   }

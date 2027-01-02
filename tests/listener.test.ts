@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { NotNow } from "../src/core/offline.ts";
 import type { Song } from "../src/core/song.ts";
 import { Listener, type Steps } from "../src/stations/listener.ts";
 import { song } from "./helpers.ts";
@@ -78,6 +79,17 @@ describe("listening to the library", () => {
     expect(done).toHaveLength(5);
     await expect(listener.hear(song("2"))).rejects.toThrow("broken");
   });
+  it("does not blame the songs when the model or the login is missing", async () => {
+    const { listener, failed } = make(async () => {
+      throw new NotNow("The model is missing.");
+    });
+    listener.setWork(songs(10));
+    listener.start();
+    await settle();
+    expect(listener.problem).toBe("The model is missing.");
+    expect(listener.left).toBe(10);
+    expect(failed).not.toHaveBeenCalled();
+  });
   it("waits while Jellyfin cannot be reached, and loses no song", async () => {
     let online = false;
     const { listener, done, failed, wait } = make(async () => {
@@ -86,7 +98,7 @@ describe("listening to the library", () => {
     listener.setWork(songs(10));
     listener.start();
     await settle();
-    expect(listener.offline).toBe(true);
+    expect(listener.problem).toBe("Jellyfin does not answer.");
     expect(listener.left).toBe(10);
     online = true;
     wait.resolve();

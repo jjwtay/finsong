@@ -1,4 +1,5 @@
 /** Talks to Jellyfin: signing in, the library, the sound of songs, and what is playing. */
+import { NotNow } from "./offline.ts";
 import type { Song } from "./song.ts";
 
 /** A login that Jellyfin gave us. The password is never kept. */
@@ -100,6 +101,8 @@ async function ask(session: Session, path: string, more: RequestInit = {}): Prom
     headers: { ...more.headers, Authorization: authorization(session.deviceId, session.token) },
   });
   if (response.status === 401) throw new SignedOut();
+  // It is starting, or something in front of it cannot reach it.
+  if (response.status >= 502 && response.status <= 504) throw new NotNow("Jellyfin is not ready.");
   if (!response.ok) throw new Error(`Jellyfin answered with an error (${response.status}).`);
   return response;
 }

@@ -3,11 +3,11 @@ import * as jellyfin from "../core/jellyfin.ts";
 import type { Session } from "../core/jellyfin.ts";
 import { Library } from "../core/library.ts";
 import { showOnLockScreen, showStateOnLockScreen } from "../core/lockscreen.ts";
-import { isOffline } from "../core/offline.ts";
+import { isOffline, NotNow } from "../core/offline.ts";
 import { Player } from "../core/player.ts";
 import type { Song } from "../core/song.ts";
 import { openStore, type Store } from "../core/store.ts";
-import { ofText, whenDownloading } from "../stations/clap.ts";
+import { type Download, loadSound, ofText, whenDownloading } from "../stations/clap.ts";
 import { fromFile, toFile } from "../stations/file.ts";
 import { hear } from "../stations/hear.ts";
 import { Listener } from "../stations/listener.ts";
@@ -46,6 +46,9 @@ const LOADED = 2;
 /** With fewer songs in the index, a mood is mostly a guess. */
 export const FEW_SONGS = 300;
 
+const NO_MODEL =
+  "The AI model could not be loaded. It comes from huggingface.co, so this needs the internet.";
+
 const shuffled = <T>(all: readonly T[]): readonly T[] => {
   const mixed = [...all];
   for (let n = mixed.length - 1; n > 0; n--) {
@@ -78,6 +81,8 @@ export class App {
   #savedAt = 0;
   #problems = 0;
   #request = 0;
+  /** Waits for the first songs of the library. */
+  #songs = Promise.withResolvers<void>();
 
   status: "opening" | "signed-out" | "ready" = "opening";
   session: Session | undefined;
@@ -87,10 +92,10 @@ export class App {
   stations: readonly Station[] = [];
   /** How far reading the list of songs is. */
   reading: { readonly done: number; readonly total: number } | undefined;
-  /** How much of a model is downloaded, in bytes. */
-  download:
-    | { readonly half: "sound" | "text"; readonly loaded: number; readonly total: number }
-    | undefined;
+  /** Why there are no songs, which stays until it is solved. */
+  libraryProblem: string | undefined;
+  /** How much of each half of the model is downloaded, while it is. */
+  downloads: { readonly sound?: Download; readonly text?: Download } = {};
   /** A station that is being made, which can take a while the first time. */
   making: string | undefined;
   failed = 0;
@@ -127,7 +132,9 @@ export class App {
     );
     this.listener = this.#makeListener();
     whenDownloading((download) => {
-      this.download = download.loaded < download.total ? download : undefined;
+      const { [download.half]: _, ...others } = this.downloads;
+      const done = download.loaded >= download.total;
+      this.downloads = done ? others : { ...others, [download.half]: download };
       tell.changed();
     });
   }
@@ -158,6 +165,8 @@ export class App {
     this.#report("stop");
     this.player.stop();
     this.listener.stop();
+    this.#request++;
+    this.making = undefined;
     await this.#login?.remove("state", ["session"]);
     this.session = undefined;
     this.#store = undefined;
@@ -187,6 +196,9 @@ export class App {
     this.cover = undefined;
     this.#stale.clear();
     this.#mark = saved?.mark ?? "";
+    this.#checkedAt = 0;
+    this.libraryProblem = undefined;
+    this.#songs = Promise.withResolvers<void>();
     this.listener = this.#makeListener();
     this.#setLibrary(saved?.songs ?? [], new Set(failed.keys()));
     if (last) this.#restore(last);
@@ -211,17 +223,23 @@ export class App {
   #setLibrary(songs: readonly Song[], failed: ReadonlySet<string>): void {
     this.library = new Library(songs);
     this.genres = countGenres(songs);
+    if (songs.length) this.#songs.resolve();
     const work = songs.filter(
       ({ id }) => !failed.has(id) && (!this.sounds.has(id) || this.#stale.has(id)),
     );
     this.listener.setWork(shuffled(work));
   }
   /** Asks what is new in the library: when the app opens, and then about once an hour. */
-  async checkLibrary(): Promise<void> {
+  async checkLibrary({ now = false } = {}): Promise<void> {
     const { session } = this;
     const store = this.#store;
-    if (!session || !store || this.reading || Date.now() - this.#checkedAt < HOUR / 2) return;
+    if (!session || !store || this.reading) return;
+    if (!now && Date.now() - this.#checkedAt < HOUR / 2) return;
     this.#checkedAt = Date.now();
+    this.libraryProblem = undefined;
+    // The first answer can take a while, and somebody waits for it when there are no songs yet.
+    if (!this.library.songs.length) this.reading = { done: 0, total: 0 };
+    this.#tell.changed();
     try {
       const mark = await jellyfin.libraryMark(session);
       if (mark === this.#mark) return;
@@ -232,21 +250,32 @@ export class App {
       });
       if (this.session !== session) return;
       const before = this.library;
-      const now = new Set(songs.map(({ id }) => id));
+      const ids = new Set(songs.map(({ id }) => id));
       // Another length means that it is another file now.
       const changed = songs.filter(({ id, seconds }) => {
         const old = before.get(id);
         return old && Math.abs(old.seconds - seconds) > 1;
       });
       for (const { id } of changed) this.#stale.add(id);
-      const gone = [...this.sounds.ids].filter((id) => !now.has(id));
+      const gone = [...this.sounds.ids].filter((id) => !ids.has(id));
       await store.remove("sounds", [...gone, ...changed.map(({ id }) => id)]);
       await store.put("state", [["library", { mark, songs }]]);
       this.#mark = mark;
       this.#setLibrary(songs, new Set((await store.all("failed")).keys()));
+      if (!songs.length) {
+        this.libraryProblem = "Jellyfin has no music that this user can see.";
+        this.#mark = "";
+        this.#stopMaking();
+      }
     } catch (error) {
+      if (this.session !== session) return;
       this.#checkedAt = 0;
-      await this.#problem(error);
+      if (this.library.songs.length || error instanceof jellyfin.SignedOut) {
+        await this.#problem(error);
+      } else {
+        console.warn("The library could not be read.", error);
+        this.libraryProblem = messageOf(error);
+      }
     } finally {
       this.reading = undefined;
       this.#tell.changed();
@@ -257,8 +286,18 @@ export class App {
       listen: async (song, signal) => {
         const { session } = this;
         const store = this.#store;
-        if (!session || !store) throw new jellyfin.SignedOut();
-        const packed = await hear(session, song, signal);
+        if (!session || !store) throw new NotNow("You are signed out.");
+        try {
+          await loadSound();
+        } catch (error) {
+          console.warn("The model for sounds did not load.", error);
+          throw new NotNow(NO_MODEL, { cause: error });
+        }
+        const packed = await hear(session, song, signal).catch((error: unknown) => {
+          if (!(error instanceof jellyfin.SignedOut)) throw error;
+          if (this.session === session) void this.#problem(error);
+          throw new NotNow(error.message, { cause: error });
+        });
         signal.throwIfAborted();
         this.sounds.add(song.id, packed);
         this.#stale.delete(song.id);
@@ -315,7 +354,16 @@ export class App {
   /** Starts a station from what someone typed. */
   async startWords(text: string): Promise<void> {
     const words = text.trim();
-    if (!words || !this.library.songs.length) return;
+    if (!words) return;
+    const request = ++this.#request;
+    this.making = words;
+    this.#tell.changed();
+    if (!this.library.songs.length) {
+      // It starts by itself when the songs are there.
+      void this.checkLibrary({ now: true });
+      await this.#songs.promise;
+      if (request !== this.#request) return;
+    }
     const { artist, genres, years } = understand(words, this.library.artists, this.genres);
     if (artist) return this.startArtist(artist.id, artist.name);
     const same = (one: Station): boolean =>
@@ -324,10 +372,12 @@ export class App {
     let station =
       known ??
       this.#newStation(words, { kind: "words", text: words, genres, ...(years && { years }) });
-    const request = ++this.#request;
     if (station.start.kind === "words" && !station.start.sound) {
       const made = station;
-      const understood = ofText(words).then((sound) => {
+      const sounds = ofText(words).catch((error: unknown) => {
+        throw new Error(NO_MODEL, { cause: error });
+      });
+      const understood = sounds.then((sound) => {
         const now = this.stations.find(({ id }) => id === made.id);
         const start = { ...(now ?? made).start, sound } as Start;
         // It may play already, or it may be gone.
@@ -339,16 +389,13 @@ export class App {
       if (genres.length || years) {
         understood.catch((error: unknown) => this.#problem(error));
       } else {
-        this.making = words;
-        this.#tell.changed();
         try {
           station = await understood;
         } catch (error) {
-          if (request === this.#request) await this.#problem(error);
+          if (request !== this.#request) return;
+          this.#stopMaking();
+          await this.#problem(error);
           return;
-        } finally {
-          if (request === this.#request) this.making = undefined;
-          this.#tell.changed();
         }
         if (request !== this.#request) return;
       }
@@ -375,6 +422,10 @@ export class App {
     );
     const station = known ?? this.#newStation(`Like ${song.name}`, { kind: "song", song: song.id });
     this.play(station, { song, why: "You started from this song" });
+  }
+  #stopMaking(): void {
+    this.making = undefined;
+    this.#tell.changed();
   }
   #newStation(name: string, start: Start): Station {
     return { id: crypto.randomUUID(), name, start, playedAt: Date.now() };
@@ -663,6 +714,7 @@ export class App {
   }
   async #problem(error: unknown): Promise<void> {
     if (error instanceof DOMException && error.name === "AbortError") return;
+    console.warn("Finsong:", error);
     if (error instanceof jellyfin.SignedOut && this.session) await this.signOut();
     this.#tell.say(messageOf(error), { bad: true });
   }

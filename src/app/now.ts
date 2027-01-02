@@ -64,8 +64,10 @@ export const queueList = (page: Page): TemplateResult =>
 /** While somebody drags the position, the song does not move it. */
 let dragged: number | undefined;
 
-export const nowPage = (page: Page & { readonly close: () => void; readonly wide: boolean }) => {
-  const { app, close, wide, changed } = page;
+export const nowPage = (
+  page: Page & { readonly close: () => void; readonly wide: boolean; readonly large: boolean },
+) => {
+  const { app, close, open, wide, large, changed } = page;
   const { radio, player, cover, thumb } = app;
   const { station, current } = radio;
   if (!station || !current) {
@@ -84,13 +86,28 @@ export const nowPage = (page: Page & { readonly close: () => void; readonly wide
   };
   return html`<div class="player">
       <header>
-        <cuttle-button icon-only variant="text" class="phone" aria-label="Back" @click=${close}
-          >${icon("close")}</cuttle-button
-        >
+        ${
+          wide && !large
+            ? nothing
+            : html`<cuttle-button icon-only variant="text" aria-label="Back" @click=${close}
+                >${icon(wide ? "back" : "close")}</cuttle-button
+              >`
+        }
         <p>
           <small>${about(station)}</small>
           <strong>${station.name}</strong>
         </p>
+        ${
+          wide && !large && app.started
+            ? html`<cuttle-button
+                icon-only
+                variant="text"
+                aria-label="Show the station large"
+                @click=${open}
+                >${icon("large")}</cuttle-button
+              >`
+            : nothing
+        }
         <cuttle-menu align="end" from-bottom="phone" @cuttle-select=${choose}>
           <cuttle-button slot="trigger" icon-only variant="text" aria-label="More"
             >${icon("more")}</cuttle-button
